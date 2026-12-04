@@ -1,0 +1,21 @@
+/** The Dev Log tab. Newest first. Add an entry at the top whenever something ships. */
+export type DevLogKind = "new" | "fix" | "news";
+export type DevLogEntry = { date: string | null /* null = shipped before the log started */; kind: DevLogKind; text: string; link?: { href: string; label: string } };
+
+export const REPO_URL = "https://github.com/urechristian011-hash/ClickTheButton";
+
+export const DEV_LOG: DevLogEntry[] = [
+  { date: "2026-12-03", kind: "news", text: "The Big Button now has a public repository, so you can see how it's built.", link: { href: REPO_URL, label: "View it on GitHub" } },
+  { date: "2026-12-03", kind: "news", text: "We're working on a Minecraft server for the community. More news soon." },
+  { date: "2026-12-03", kind: "new", text: "Canvas: when nobody buys a square for a while, the price falls (10% per hour after the first quiet hour). Any purchase puts it back up." },
+  { date: "2026-12-02", kind: "new", text: "Community service for click debt is now just apologising to the Big Button, and it forgives 500 clicks." },
+  { date: "2026-12-02", kind: "new", text: "Debt Lottery: you can take several tickets. More tickets means better odds of being the one who pays." },
+  { date: "2026-12-02", kind: "new", text: "No more limits on sending clicks or on casino bets and buy-ins. Only your balance (and the small minimums) apply." },
+  { date: "2026-12-02", kind: "new", text: "Fret Rush: harder difficulties and faster speeds now score more points, and the multiplier is shown in the settings." },
+  { date: "2026-12-02", kind: "fix", text: "Fixed gifts of more than about 2.1 billion clicks failing. Balances and gift records are now 64-bit." },
+  { date: null, kind: "new", text: "Wall of Fame: the top three Fret Rush players and casino winners get a click boost (+3, +2, +1 per click)." },
+  { date: null, kind: "new", text: "The Debt Lottery: take 100 clicks, risk paying everyone's share back, and work off any debt with chores." },
+  { date: null, kind: "new", text: "Among C can be played online with friends." },
+  { date: null, kind: "fix", text: "Pages that are open in a background tab now stop polling the server, so they use less data." },
+  { date: null, kind: "fix", text: "Ads have been removed." },
+];

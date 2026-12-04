@@ -18,6 +18,7 @@ import {
   Gamepad2,
   Paintbrush,
   Ticket,
+  Newspaper,
   Trophy,
   MousePointerClick,
 } from "lucide-react";
@@ -27,6 +28,7 @@ import CasinoPanel from "@/components/CasinoPanel";
 import GamesPanel from "@/components/GamesPanel";
 import LotteryPanel from "@/components/LotteryPanel";
 import FamePanel from "@/components/FamePanel";
+import DevLogPanel from "@/components/DevLogPanel";
 import SendClicks from "@/components/SendClicks";
 import PlaytestApply, { PlaytestButton } from "@/components/PlaytestApply";
 import PlaytestAdmin from "@/components/PlaytestAdmin";
@@ -126,7 +128,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [sendTo, setSendTo] = useState("");
-  const [section, setSection] = useState<"game" | "casino" | "games" | "canvas" | "lottery" | "fame">("game");
+  const [section, setSection] = useState<"game" | "casino" | "games" | "canvas" | "lottery" | "fame" | "devlog">("game");
   const [captchaOpen, setCaptchaOpen] = useState(false);
   const [captchaQuestion, setCaptchaQuestion] = useState<{
     a: number;
@@ -926,6 +928,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
           ["canvas", "Canvas", Paintbrush],
           ["lottery", "Lottery", Ticket],
           ["fame", "Wall of Fame", Trophy],
+          ["devlog", "Dev Log", Newspaper],
         ] as const).map(([id, label, Icon]) => (
           <button
             key={id}
@@ -952,6 +955,10 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
         <div className="mt-6">
           <CasinoPanel player={player} balance={myClicks} onBalance={onBalanceSync} />
           <p className="mt-10 pb-4 text-center text-[11px] italic tracking-wide text-slate-600">for more details, try inspecting a little closer</p>
+        </div>
+      ) : section === "devlog" ? (
+        <div className="mt-6">
+          <DevLogPanel />
         </div>
       ) : section === "fame" ? (
         <div className="mt-6">

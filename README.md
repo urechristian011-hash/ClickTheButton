@@ -352,6 +352,10 @@ In the Lottery tab, under the normal lottery. **Take 100 clicks per ticket** (th
 
 Sending clicks has no maximum or daily cap, and casino bets have no maximum: blackjack, roulette and three-card tables accept any bet the player can cover (minimum ante 5) and poker accepts any buy-in from 200 up. The constants are `NO_LIMIT` in `src/lib/casino/limits.ts` (the UI shows "no max"). Because balances can now grow past 2 billion, `players.clicks` is a 64-bit `bigint` (migrated in place by `src/db/ensure.ts`); raw SQL returns bigint as a string, so code reads it with `Number()`.
 
+## Dev Log tab
+
+A **Dev Log** tab (next to Wall of Fame) lists new updates, bug fixes and project news, newest first, each with a New / Bug fix / News label and a date. It is plain data: add an entry at the top of `DEV_LOG` in `src/lib/devlog/entries.ts` whenever something ships (`date: null` shows as "Earlier"). The panel is `src/components/DevLogPanel.tsx`. The current entries mention the public repository and the Minecraft server we're working on.
+
 ## Casino bot trash talk
 
 Bots at a table talk to you (`src/lib/casino/banter.ts`). After every tick the server compares the table's spectator view with what it saw last: when a new round starts a bot may greet a player, and when a round ends a bot taunts a player who lost or grumbles at one who won, using their name. Lines (generic plus a few per game) are stored in the room state with a short "typing" delay and shown in a "Table talk" box under each table. Test: `npm run test:casino`.
