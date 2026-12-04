@@ -5,6 +5,7 @@ export type DevLogEntry = { date: string | null /* null = shipped before the log
 export const REPO_URL = "https://github.com/urechristian011-hash/ClickTheButton";
 
 export const DEV_LOG: DevLogEntry[] = [
+  { date: "2026-12-03", kind: "new", text: "Both lotteries now cap you at 25 tickets per draw." },
   { date: "2026-12-03", kind: "news", text: "The Big Button now has a public repository, so you can see how it's built.", link: { href: REPO_URL, label: "View it on GitHub" } },
   { date: "2026-12-03", kind: "news", text: "We're working on a Minecraft server for the community. More news soon." },
   { date: "2026-12-03", kind: "new", text: "Canvas: when nobody buys a square for a while, the price falls (10% per hour after the first quiet hour). Any purchase puts it back up." },

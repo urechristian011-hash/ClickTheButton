@@ -1,7 +1,7 @@
 /** What one ticket costs, in clicks. The money goes into the public pot. */
 export const TICKET_PRICE = 100;
-/** Most tickets one purchase can buy. */
-export const MAX_BUY = 50;
+/** Most tickets one player can hold for a single draw (across all their purchases). */
+export const MAX_BUY = 25;
 /** The draw is every Sunday at this hour, UTC. */
 export const DRAW_DAY_UTC = 0;
 export const DRAW_HOUR_UTC = 20;

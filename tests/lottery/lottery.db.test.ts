@@ -42,7 +42,7 @@ async function main() {
 
   // buying: the clicks are spent and go into the pot
   await fails(lottery.buy(poor, 1), /Not enough clicks/);
-  await fails(lottery.buy(a, 0), /between 1 and/); await fails(lottery.buy(a, 51), /between 1 and/); await fails(lottery.buy(a, "x"), /between 1 and/);
+  await fails(lottery.buy(a, 0), /between 1 and/); await fails(lottery.buy(a, 26), /between 1 and/); await fails(lottery.buy(a, "x"), /between 1 and/);
   let r = await lottery.buy(a, 3); assert.equal(r.cost, 300); assert.equal(r.balance, 9700); assert.equal(await clicks(a), 9700);
   r = await lottery.buy(b, 1); assert.equal(r.balance, 9900);
   assert.equal(await pot(), 400);
@@ -78,6 +78,20 @@ async function main() {
   s = await lateLottery.status(b);
   assert.equal(s.recent.length, 2); assert.equal(s.recent[0].winnerName, "Bob"); assert.equal(s.recent[0].prize, 700); // 900 minus the 200 already sold for week 3
   assert.equal(await pot(), 200);
+  // nobody can hold more than 25 tickets for one draw, however they split the purchases
+  const whale = await mk(100000, "Whale");
+  await lottery.buy(whale, 20);
+  await fails(lottery.buy(whale, 6), /at most 25 tickets per draw.*20.*5 more/);
+  assert.equal(await clicks(whale), 100000 - 2000, "a refused purchase costs nothing");
+  await lottery.buy(whale, 5);
+  await fails(lottery.buy(whale, 1), /already hold the most tickets/);
+  assert.equal((await lottery.status(whale)).you?.tickets, 25);
+  // simultaneous buys can't sneak past the cap either
+  const racer = await mk(100000, "Racer");
+  const res = await Promise.allSettled(Array.from({ length: 6 }, () => lottery.buy(racer, 10)));
+  assert.equal(res.filter((x) => x.status === "fulfilled").length, 2, "only two 10-ticket buys fit under 25");
+  assert((await lottery.status(racer)).you!.tickets <= 25);
+
   console.log("lottery: all assertions passed");
   await pool.end();
 }

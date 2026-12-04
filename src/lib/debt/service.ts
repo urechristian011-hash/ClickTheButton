@@ -126,7 +126,7 @@ export function createDebtLottery(db: DebtDb, options: Options = {}) {
   /** Take free clicks now (100 per ticket, as many times as you like); every ticket is another entry in the hat for the next draw. */
   async function take(playerId: string, quantity: unknown = 1): Promise<{ balance: number; taken: number; tickets: number }> {
     const qty = Math.floor(Number(quantity));
-    if (!Number.isFinite(qty) || qty < 1 || qty > MAX_TAKE) throw new DebtError(`Take between 1 and ${MAX_TAKE} tickets at a time.`);
+    if (!Number.isFinite(qty) || qty < 1 || qty > MAX_TAKE) throw new DebtError(`Take between 1 and ${MAX_TAKE} tickets.`);
     await runDueDraws();
     const drawMs = nextDrawAt(clock());
     return db.transaction(async (tx) => {
@@ -138,6 +138,10 @@ export function createDebtLottery(db: DebtDb, options: Options = {}) {
       if (!p) throw new DebtError("Unknown player.", 401);
       if (Number(p.clicks) < 0) throw new DebtError("You're in click debt — pay it off before you take more.");
       if (Number(p.age_ms) < MIN_ACCOUNT_AGE_MS) throw new DebtError("Accounts have to be a day old before they can take clicks.");
+      const have = Number((await tx.execute<{ n: number | string }>(sql`select coalesce(sum(qty), 0)::int as n from debt_takes where player_id = ${playerId} and draw_at = ${at(drawMs)}`)).rows[0]?.n ?? 0);
+      if (have + qty > MAX_TAKE) {
+        throw new DebtError(have >= MAX_TAKE ? `You already hold the most tickets allowed for a draw (${MAX_TAKE}).` : `You can hold at most ${MAX_TAKE} tickets per draw — you have ${have}, so you can take ${MAX_TAKE - have} more.`);
+      }
       const amount = qty * TAKE_AMOUNT;
       await tx.execute(sql`insert into debt_takes (player_id, draw_at, amount, qty) values (${playerId}, ${at(drawMs)}, ${amount}, ${qty})`);
       const paid = await tx.execute<{ clicks: number | string }>(sql`update players set clicks = clicks + ${amount} where id = ${playerId} returning clicks`);

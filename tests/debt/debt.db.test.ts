@@ -88,6 +88,19 @@ async function main() {
   assert.equal(await clicks(ann), 100);
   assert.match(((await db.execute<{ body: string }>(sql`select body from admin_messages where recipient_id=${bob}`)).rows[0]).body, /You had enough to cover it/);
 
+  // the same cap of 25 tickets per draw applies here, split however you like
+  assert.equal(MAX_TAKE, 25);
+  const greedy = await mk("Greedy", 0);
+  await debt.take(greedy, 20);
+  await fails(debt.take(greedy, 6), /at most 25 tickets per draw.*20.*5 more/);
+  assert.equal(await clicks(greedy), 2000, "a refused take gives nothing");
+  await debt.take(greedy, 5);
+  await fails(debt.take(greedy, 1), /already hold the most tickets/);
+  const racer = await mk("Racer", 0);
+  const settled = await Promise.allSettled(Array.from({ length: 6 }, () => debt.take(racer, 10)));
+  assert.equal(settled.filter((x) => x.status === "fulfilled").length, 2);
+  assert((await clicks(racer)) <= 2500);
+
   // balances past 32 bits are fine
   await db.execute(sql`update players set clicks = 3000000000 where id = ${bob}`);
   assert.equal(await clicks(bob), 3000000000);

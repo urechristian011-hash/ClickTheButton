@@ -1,7 +1,7 @@
 /** The Debt Lottery: everybody who "takes" clicks is in a hat; one name is drawn and that player pays back EVERYONE's share. */
 export const TAKE_AMOUNT = 100;
-/** Tickets per "take" press. You can take as many times as you like, each ticket is another 100 clicks and another entry in the hat. */
-export const MAX_TAKE = 100;
+/** Most tickets one player can hold for a single draw (across all their takes). Each ticket is 100 clicks and one entry in the hat. */
+export const MAX_TAKE = 25;
 /** Brand-new accounts can't take (stops throw-away accounts from farming free clicks). */
 export const MIN_ACCOUNT_AGE_MS = 24 * 60 * 60 * 1000;
 

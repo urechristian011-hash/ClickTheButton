@@ -114,15 +114,22 @@ export function createLottery(db: LotteryDb, options: Options = {}) {
   /** Spend clicks on tickets for the next draw. The clicks go into the pot. */
   async function buy(playerId: string, quantity: unknown): Promise<{ balance: number; bought: number; cost: number }> {
     const qty = Math.floor(Number(quantity));
-    if (!Number.isFinite(qty) || qty < 1 || qty > MAX_BUY) throw new LotteryError(`Buy between 1 and ${MAX_BUY} tickets at a time.`);
+    if (!Number.isFinite(qty) || qty < 1 || qty > MAX_BUY) throw new LotteryError(`Buy between 1 and ${MAX_BUY} tickets.`);
     await runDueDraws();
     const cost = qty * TICKET_PRICE;
+    const drawMs = nextDrawAt(clock());
     return db.transaction(async (tx) => {
+      // one player's purchases are serialised, so the per-draw cap can't be raced past
+      await tx.execute(sql`select 1 from players where id = ${playerId} for update`);
+      const have = Number((await tx.execute<{ n: number | string }>(sql`select coalesce(sum(qty), 0)::int as n from lottery_tickets where draw_at = ${at(drawMs)} and player_id = ${playerId}`)).rows[0]?.n ?? 0);
+      if (have + qty > MAX_BUY) {
+        throw new LotteryError(have >= MAX_BUY ? `You already hold the most tickets allowed for a draw (${MAX_BUY}).` : `You can hold at most ${MAX_BUY} tickets per draw — you have ${have}, so you can buy ${MAX_BUY - have} more.`);
+      }
       const res = await tx.execute<{ clicks: number | string }>(
         sql`update players set clicks = clicks - ${cost} where id = ${playerId} and clicks >= ${cost} returning clicks`,
       );
       if (!res.rows[0]) throw new LotteryError("Not enough clicks.");
-      await tx.execute(sql`insert into lottery_tickets (player_id, draw_at, qty) values (${playerId}, ${at(nextDrawAt(clock()))}, ${qty})`);
+      await tx.execute(sql`insert into lottery_tickets (player_id, draw_at, qty) values (${playerId}, ${at(drawMs)}, ${qty})`);
       await tx.execute(sql`update lottery_pot set balance = balance + ${cost} where id = 1`);
       return { balance: Number(res.rows[0].clicks), bought: qty, cost };
     });

@@ -48,7 +48,7 @@ export default function DebtLottery({ player, balance, onBalance }: Props) {
   const [note, setNote] = useState<{ text: string; good: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
-  const [qty, setQty] = useState(1);
+  const [wanted, setQty] = useState(1);
   const [now, setNow] = useState(() => Date.now());
   const [skew, setSkew] = useState(0);
   const lastBalance = useRef<number | null>(null);
@@ -128,6 +128,8 @@ export default function DebtLottery({ player, balance, onBalance }: Props) {
   const inDebt = player !== null && balance < 0;
   const debt = Math.max(0, -balance);
   const mine = data.you?.tickets ?? 0;
+  const room = Math.max(0, MAX_TAKE - mine);
+  const qty = Math.min(wanted, Math.max(1, room));
   const totalAfter = data.tickets + qty;
   const stakeIfIn = totalAfter * TAKE_AMOUNT;
   const oddsNow = data.tickets > 0 && mine > 0 ? Math.round((mine / data.tickets) * 1000) / 10 : 0;
@@ -159,7 +161,7 @@ export default function DebtLottery({ player, balance, onBalance }: Props) {
           <p className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.3em] text-rose-300"><Skull className="h-4 w-4" aria-hidden />The Debt Lottery</p>
           <h2 className="mt-1 text-2xl font-black text-white">Take {TAKE_AMOUNT} free clicks. What could go wrong?</h2>
           <p className="mt-2 text-sm text-slate-200">
-            Every {TAKE_AMOUNT} clicks you take is a ticket in the hat, and you can take as many tickets as you like. At the next draw <b>one ticket is picked at random and its owner pays back all the clicks anybody took</b>{" "}— the whole pile.
+            Every {TAKE_AMOUNT} clicks you take is a ticket in the hat, and you can hold up to {MAX_TAKE} tickets per draw{room === 0 ? " (you're at the limit)" : ""}. At the next draw <b>one ticket is picked at random and its owner pays back all the clicks anybody took</b>{" "}— the whole pile.
             If that&apos;s more than they have, they go into <b className="text-rose-200">click debt</b> and have to do dumb stuff to get out. More tickets means more free clicks now and a bigger chance of paying for everyone.
           </p>
           <div className="mt-4 grid grid-cols-3 gap-3 text-center">
@@ -175,11 +177,11 @@ export default function DebtLottery({ player, balance, onBalance }: Props) {
                 </p>
               ) : null}
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                {[1, 5, 10, 25].map((n) => (
+                {[1, 5, 10, 25].filter((n) => n <= Math.max(1, room)).map((n) => (
                   <button key={n} type="button" onClick={() => { setQty(n); setSure(false); }} aria-pressed={qty === n} className={`rounded-full border px-4 py-1.5 text-sm font-bold ${qty === n ? "border-rose-300/70 bg-rose-500/25 text-white" : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"}`}>{n}</button>
                 ))}
                 <label className="sr-only" htmlFor="debt-qty">Number of tickets</label>
-                <input id="debt-qty" type="number" min={1} max={MAX_TAKE} value={qty} onChange={(e) => { setQty(Math.min(MAX_TAKE, Math.max(1, Math.floor(Number(e.target.value)) || 1))); setSure(false); }} className="w-20 rounded-full border border-white/15 bg-black/30 px-3 py-1.5 text-center text-sm font-bold text-white" />
+                <input id="debt-qty" type="number" min={1} max={Math.max(1, room)} value={qty} onChange={(e) => { setQty(Math.min(Math.max(1, room), Math.max(1, Math.floor(Number(e.target.value)) || 1))); setSure(false); }} className="w-20 rounded-full border border-white/15 bg-black/30 px-3 py-1.5 text-center text-sm font-bold text-white" />
               </div>
               {sure ? (
                 <div className="rounded-xl border border-rose-300/50 bg-rose-500/10 p-4">
@@ -192,7 +194,7 @@ export default function DebtLottery({ player, balance, onBalance }: Props) {
                   </div>
                 </div>
               ) : (
-                <button type="button" onClick={() => setSure(true)} disabled={busy || !(data.you?.canTake ?? false)} className="w-full rounded-full border border-rose-300/50 bg-gradient-to-r from-rose-500 to-orange-500 px-5 py-3 text-sm font-black text-white hover:brightness-110 disabled:opacity-50">
+                <button type="button" onClick={() => setSure(true)} disabled={busy || room === 0 || !(data.you?.canTake ?? false)} className="w-full rounded-full border border-rose-300/50 bg-gradient-to-r from-rose-500 to-orange-500 px-5 py-3 text-sm font-black text-white hover:brightness-110 disabled:opacity-50">
                   Take {qty} ticket{qty === 1 ? "" : "s"} ({fmt.format(qty * TAKE_AMOUNT)} clicks)
                 </button>
               )}
