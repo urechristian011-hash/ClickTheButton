@@ -19,7 +19,7 @@
     "test:games": "tsx tests/games/rewards.test.ts",
     "test:games:db": "tsx tests/games/rewards.db.test.ts",
     "test:playtest": "tsx tests/playtest/playtest.db.test.ts",
-    "test:lottery": "tsx tests/lottery/lottery.db.test.ts",
+    "test:lottery": "tsx tests/lottery/lottery.db.test.ts && tsx tests/lottery/cap-migration.db.test.ts",
     "test:transfers": "tsx tests/transfers/transfers.db.test.ts",
     "test:room": "tsx tests/room/room.db.test.ts",
     "test:fame": "tsx tests/fame/fame.db.test.ts",

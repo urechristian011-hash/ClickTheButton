@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import { MAX_BUY, TICKET_PRICE } from "@/lib/lottery/rules";
+import { MAX_TAKE, TAKE_AMOUNT } from "@/lib/debt/rules";
 
 /**
  * Idempotent, self-healing schema repair.
@@ -248,6 +250,47 @@ export const STATEMENTS = [
      entrants integer not null,
      drawn_at timestamptz not null default now()
    )`,
+  // One-off cleanup: nobody may hold more than MAX_BUY / MAX_TAKE tickets for an undrawn draw. Excess normal-lottery
+  // tickets are refunded in full (out of the pot); excess debt tickets are removed and the free clicks that came with
+  // them are taken back, but only as far as the player's balance goes, so this can never push anyone into debt.
+  // Idempotent: once everybody is under the cap it finds nothing to do.
+  `do $$
+   declare r record; t record; need integer; refund bigint; back bigint;
+   begin
+     for r in
+       select player_id, draw_at, sum(qty)::int as total from lottery_tickets lt
+       where not exists (select 1 from lottery_draws d where d.draw_at = lt.draw_at)
+       group by player_id, draw_at having sum(qty) > ${MAX_BUY}
+     loop
+       need := r.total - ${MAX_BUY};
+       refund := need::bigint * ${TICKET_PRICE};
+       for t in select id, qty from lottery_tickets where player_id = r.player_id and draw_at = r.draw_at order by id desc loop
+         exit when need <= 0;
+         if t.qty <= need then delete from lottery_tickets where id = t.id; need := need - t.qty;
+         else update lottery_tickets set qty = qty - need where id = t.id; need := 0; end if;
+       end loop;
+       update players set clicks = clicks + refund where id = r.player_id;
+       update lottery_pot set balance = greatest(0, balance - refund) where id = 1;
+       insert into admin_messages (recipient_id, from_name, body) values (r.player_id, 'Lottery',
+         'Lottery tickets are now limited to ${MAX_BUY} per draw. You held ' || r.total || ', so ' || (r.total - ${MAX_BUY}) || ' were refunded: ' || refund || ' clicks are back in your balance.');
+     end loop;
+     for r in
+       select player_id, draw_at, sum(qty)::int as total from debt_takes dt
+       where not exists (select 1 from debt_draws d where d.draw_at = dt.draw_at)
+       group by player_id, draw_at having sum(qty) > ${MAX_TAKE}
+     loop
+       need := r.total - ${MAX_TAKE};
+       for t in select id, qty from debt_takes where player_id = r.player_id and draw_at = r.draw_at order by id desc loop
+         exit when need <= 0;
+         if t.qty <= need then delete from debt_takes where id = t.id; need := need - t.qty;
+         else update debt_takes set qty = qty - need, amount = (qty - need) * ${TAKE_AMOUNT} where id = t.id; need := 0; end if;
+       end loop;
+       select least((r.total - ${MAX_TAKE})::bigint * ${TAKE_AMOUNT}, greatest(0, clicks)) into back from players where id = r.player_id;
+       update players set clicks = clicks - coalesce(back, 0) where id = r.player_id;
+       insert into admin_messages (recipient_id, from_name, body) values (r.player_id, 'Debt Collector',
+         'Debt Lottery tickets are now limited to ${MAX_TAKE} per draw. You held ' || r.total || ', so ' || (r.total - ${MAX_TAKE}) || ' were cancelled and ' || coalesce(back, 0) || ' clicks taken back.');
+     end loop;
+   end $$`,
 ];
 
 let inflight: Promise<boolean> | null = null;
