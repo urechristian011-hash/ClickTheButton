@@ -1,0 +1,13 @@
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Netlify runs `npm ci`; keep dev deps so `next build` can find TypeScript/Tailwind.
+  NPM_FLAGS = "--include=dev"
+
+# Netlify's official Next.js runtime: turns Server Components, Route Handlers
+# and ISR into serverless functions automatically.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

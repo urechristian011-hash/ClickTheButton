@@ -1,0 +1,948 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Dustline Tanks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Saira+Stencil+One&display=swap">
+<style>
+/* Layout: full-bleed 3D battlefield; HUD pinned to the four corners; one centered briefing card before deploy. */
+:root{
+  --ink:#f3ead6;          /* HUD text, warm bone */
+  --ink-dim:#b9ad94;
+  --panel:rgba(28,26,19,.78);
+  --panel-edge:rgba(243,234,214,.16);
+  --signal:#f2b134;       /* signal amber accent */
+  --hp:#7cc35a; --hp-low:#e0533a;
+  --sky:#c9b99a;
+  --f-display:"Saira Stencil One","Impact","Arial Narrow",sans-serif;
+  --f-ui:"Chakra Petch","Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%;overflow:hidden}
+[hidden]{display:none!important}
+body{background:var(--sky);color:var(--ink);font-family:var(--f-ui);user-select:none;-webkit-user-select:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:none}
+#game.menu{cursor:default}
+.hud{position:fixed;pointer-events:none;z-index:2}
+.panel{background:var(--panel);border:1px solid var(--panel-edge);border-radius:4px;padding:10px 12px;backdrop-filter:blur(4px)}
+.label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-dim)}
+
+#status{top:calc(12px + env(safe-area-inset-top,0px));left:12px;width:230px;display:grid;gap:8px}
+#callsignOut{font-family:var(--f-display);font-size:22px;line-height:1;color:var(--ink)}
+.hpbar{height:10px;background:rgba(0,0,0,.45);border-radius:2px;overflow:hidden}
+.hpbar>i{display:block;height:100%;background:var(--hp);width:100%;transition:width .15s}
+.hpbar.low>i{background:var(--hp-low)}
+.hprow{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:12px}
+#fx{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:11px;font-weight:600;padding:3px 7px;border-radius:3px;color:#1b1a14;font-variant-numeric:tabular-nums}
+
+#board{top:calc(12px + env(safe-area-inset-top,0px));right:12px;width:210px}
+#board ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px}
+#board li{display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+#board li.me{color:var(--signal);font-weight:700}
+#board .sw{width:10px;height:10px;border-radius:2px}
+#net{margin-top:8px;font-size:11px;color:var(--ink-dim);display:flex;align-items:center;gap:6px}
+#net b{width:7px;height:7px;border-radius:50%;background:#888;display:inline-block}
+#net.on b{background:var(--hp)} #net.off b{background:var(--hp-low)}
+
+#feed{top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:grid;gap:4px;justify-items:center;width:min(360px,40vw)}
+#feed div{background:var(--panel);padding:4px 10px;border-radius:3px;font-size:13px;animation:fade 5s forwards;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#feed em{font-style:normal;color:var(--signal)}
+@keyframes fade{0%,80%{opacity:1}100%{opacity:0}}
+
+#mapwrap{bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;padding:6px}
+#minimap{display:block;width:150px;height:150px}
+
+#legend{bottom:calc(12px + env(safe-area-inset-bottom,0px));right:12px;display:grid;gap:4px;font-size:12px}
+#legend span{display:flex;align-items:center;gap:7px}
+#legend i{width:10px;height:10px;transform:rotate(45deg);display:inline-block}
+
+#hint{bottom:calc(14px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);font-size:12px;color:var(--ink);text-align:center;transition:opacity 1s;white-space:nowrap}
+#hint kbd{font-family:var(--f-ui);background:rgba(0,0,0,.4);border:1px solid var(--panel-edge);border-radius:3px;padding:1px 5px;font-size:11px}
+
+#actions{bottom:calc(58px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:flex;gap:8px}
+#actions button{pointer-events:auto;font:700 13px var(--f-ui);letter-spacing:.08em;text-transform:uppercase;padding:9px 14px;border-radius:4px;border:1px solid var(--panel-edge);background:var(--panel);color:var(--ink);cursor:pointer;touch-action:none}
+#actions button:focus-visible{outline:2px solid var(--signal)}
+#mineBtn{border-color:var(--signal)!important}
+#rearTag{top:calc(150px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);font-family:var(--f-display);font-size:22px;letter-spacing:.1em;color:var(--signal);text-shadow:0 2px 0 rgba(0,0,0,.45)}
+#cross{position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid var(--signal);border-radius:50%;z-index:3;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+#cross::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:var(--signal);border-radius:50%}
+
+#dead{top:38%;left:50%;transform:translate(-50%,-50%);text-align:center}
+#dead h2{font-family:var(--f-display);font-size:44px;margin:0;color:var(--hp-low);text-shadow:0 2px 0 rgba(0,0,0,.4)}
+#dead p{margin:6px 0 0;font-size:15px}
+
+#menu{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:linear-gradient(rgba(30,26,18,.35),rgba(30,26,18,.65))}
+.brief{width:min(420px,100%);background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;padding:22px;display:grid;gap:16px}
+.brief h1{font-family:var(--f-display);font-weight:400;font-size:clamp(34px,8vw,48px);line-height:.95;margin:0;letter-spacing:.02em;text-wrap:balance}
+.brief h1 span{color:var(--signal)}
+.brief p{margin:0;font-size:14px;line-height:1.5;color:var(--ink-dim)}
+.brief label{display:grid;gap:6px}
+#callsign{font:600 16px var(--f-ui);padding:9px 11px;border-radius:4px;border:1px solid var(--panel-edge);background:rgba(0,0,0,.35);color:var(--ink);outline:none}
+#callsign:focus-visible{border-color:var(--signal)}
+#swatches{display:flex;gap:8px;flex-wrap:wrap}
+#swatches button{width:32px;height:32px;border-radius:4px;border:2px solid transparent;cursor:pointer;padding:0}
+#swatches button[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px rgba(0,0,0,.5) inset}
+#swatches button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+#deploy{font:700 16px var(--f-ui);letter-spacing:.14em;text-transform:uppercase;padding:12px;border:0;border-radius:4px;background:var(--signal);color:#1b1a14;cursor:pointer}
+#deploy:hover{filter:brightness(1.08)} #deploy:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#menuNet{font-size:12px;color:var(--ink-dim)}
+
+.stick{position:fixed;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:2px solid rgba(243,234,214,.35);background:rgba(0,0,0,.15);z-index:3;pointer-events:none}
+.stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(243,234,214,.45)}
+.stick.fire{border-color:rgba(242,177,52,.6)} .stick.fire i{background:rgba(242,177,52,.6)}
+
+@media (max-width:640px){
+  #status{width:170px} #board{width:150px} #board li{font-size:12px}
+  #legend,#hint{display:none} #minimap{width:100px;height:100px}
+  #feed{top:auto;bottom:calc(130px + env(safe-area-inset-bottom,0px));width:70vw}
+}
+@media (prefers-reduced-motion:reduce){#feed div{animation:none}}
+</style>
+
+<canvas id="game" class="menu"></canvas>
+
+<div class="hud panel" id="status" hidden>
+  <div id="callsignOut">—</div>
+  <div>
+    <div class="hprow"><span class="label">Hull</span><span id="hpText">100 / 100</span></div>
+    <div class="hpbar" id="hpbar"><i id="hpfill"></i></div>
+  </div>
+  <div id="fx"></div>
+</div>
+
+<div class="hud panel" id="board" hidden>
+  <div class="label">Kills</div>
+  <ol id="boardList"></ol>
+  <div id="net"><b></b><span id="netText">Connecting…</span></div>
+</div>
+
+<div class="hud" id="feed"></div>
+<div class="hud panel" id="mapwrap" hidden><canvas id="minimap" width="300" height="300"></canvas></div>
+<div class="hud panel" id="legend" hidden></div>
+<div class="hud panel" id="hint" hidden><kbd>W A S D</kbd> drive &nbsp; <kbd>Mouse</kbd> aim &nbsp; <kbd>Click</kbd>/<kbd>Space</kbd> fire &nbsp; <kbd>B</kbd> look behind &nbsp; <kbd>E</kbd> drop mine</div>
+<div class="hud" id="actions"><button id="mineBtn" type="button" hidden>Drop mine</button><button id="backBtn" type="button" hidden>Look back</button></div>
+<div class="hud" id="rearTag" hidden>Rear view</div>
+<div class="hud" id="dead" hidden><h2>Destroyed</h2><p id="deadText"></p></div>
+<div id="cross" hidden></div>
+<div class="stick" id="stickL" hidden><i></i></div>
+<div class="stick fire" id="stickR" hidden><i></i></div>
+
+<div id="menu">
+  <form class="brief" id="briefForm">
+    <h1>Dustline <span>Tanks</span></h1>
+    <p>Everyone who opens this page drops into the same arena. Grab the glowing crystals for ten different powerups, from heavy shells and ricochet rounds to cloaking, shockwaves and mines. When nobody else is around, training bots fill in.</p>
+    <label for="callsign"><span class="label">Callsign</span>
+      <input id="callsign" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Sergeant Rust">
+    </label>
+    <div><div class="label" style="margin-bottom:6px">Paint</div><div id="swatches"></div></div>
+    <button id="deploy" type="submit">Deploy</button>
+    <div id="menuNet">Checking for other players…</div>
+  </form>
+</div>
+
+<script src="/games/three.min.js"></script>
+<script>
+(() => {
+"use strict";
+  // Reports a win or kill to the Big Button page that embeds this game (the site validates and pays it).
+  function bbReward(event) { try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'bb-reward', game: 'dustline-tanks', event: event }, '*'); } catch (e) {} }
+const $ = s => document.querySelector(s);
+const PAINT = ["#6b8f3a","#c2562f","#3f7fb8","#d4a52a","#8a4fb0","#d8d2c4"];
+const BOT_PAINT = "#55524a";
+const PU = {
+  repair:{color:0x5fd068,css:"#5fd068",label:"Repair",dur:0},
+  speed:{color:0x4fb3ff,css:"#4fb3ff",label:"Overdrive",dur:10},
+  rapid:{color:0xff8a3d,css:"#ff8a3d",label:"Rapid fire",dur:10},
+  shield:{color:0xb58cff,css:"#b58cff",label:"Shield",dur:8},
+  triple:{color:0xffd23f,css:"#ffd23f",label:"Spread shot",dur:10},
+  heavy:{color:0xc8352e,css:"#d9473f",label:"Heavy shells",dur:10},
+  bounce:{color:0x3fd6c4,css:"#3fd6c4",label:"Ricochet",dur:12},
+  cloak:{color:0x9aa7b4,css:"#9aa7b4",label:"Cloak",dur:9},
+  wave:{color:0xff5fa2,css:"#ff5fa2",label:"Shockwave",dur:0},
+  mines:{color:0xece6d6,css:"#ece6d6",label:"Mines ×3",dur:0}
+};
+const TIMED = ["speed","rapid","shield","triple","heavy","bounce","cloak"];
+const WAVE_R = 15, WAVE_DMG = 45, MINE_DMG = 45;
+const PU_TYPES = Object.keys(PU);
+const HALF = 80, TANK_R = 2.4, EPOCH = 15, MAX_HP = 100;
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hash(n){n=(n^61)^(n>>>16);n=n+(n<<3);n=n^(n>>>4);n=Math.imul(n,0x27d4eb2d);n=n^(n>>>15);return n>>>0}
+const wrap = a => { while(a>Math.PI)a-=2*Math.PI; while(a<-Math.PI)a+=2*Math.PI; return a; };
+const approach = (a,b,s) => { const d=wrap(b-a); return Math.abs(d)<=s?b:a+Math.sign(d)*s; };
+const r2 = v => Math.round(v*100)/100;
+const store = { get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}} };
+
+// ---------- renderer & scene ----------
+const canvas = $("#game");
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xc9b99a);
+scene.fog = new THREE.Fog(0xc9b99a, 80, 190);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 400);
+scene.add(new THREE.HemisphereLight(0xfff4e0, 0x5a4a35, 0.55));
+const sun = new THREE.DirectionalLight(0xffe6c0, 0.7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-60,right:60,top:60,bottom:-60,near:1,far:220});
+scene.add(sun, sun.target);
+const std = (c,extra) => new THREE.MeshStandardMaterial(Object.assign({color:c,flatShading:true,roughness:.85,metalness:.05},extra||{}));
+
+function resize(){
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w,h,false); camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize); resize();
+
+// ---------- terrain (seeded, identical for every player) ----------
+const rand = mulberry32(20261014);
+{
+  let g = new THREE.PlaneGeometry(240,240,60,60); g.rotateX(-Math.PI/2);
+  const p = g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i), z=p.getZ(i), edge=Math.max(Math.abs(x),Math.abs(z));
+    p.setY(i, edge<HALF+3 ? (rand()-.5)*.35 : 1.5+(edge-HALF)*.12+rand()*5);
+  }
+  g = g.toNonIndexed(); g.computeVertexNormals();
+  const pos = g.attributes.position, cols = new Float32Array(pos.count*3);
+  const sand=[new THREE.Color(0xcdb487),new THREE.Color(0xc4a877),new THREE.Color(0xd6c095),new THREE.Color(0xb89d6c)];
+  const scrub=new THREE.Color(0x8f8a55), hill=new THREE.Color(0xa88d63);
+  for(let t=0;t<pos.count;t+=3){
+    const x=pos.getX(t), z=pos.getZ(t), out=Math.max(Math.abs(x),Math.abs(z))>HALF+3;
+    let c = out ? hill.clone().multiplyScalar(.85+rand()*.25) : sand[(rand()*4)|0].clone();
+    if(!out && rand()<.05) c = scrub.clone();
+    for(let k=0;k<3;k++){ cols[(t+k)*3]=c.r; cols[(t+k)*3+1]=c.g; cols[(t+k)*3+2]=c.b; }
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(cols,3));
+  const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1}));
+  ground.receiveShadow = true; scene.add(ground);
+
+  // perimeter jersey barriers
+  const bg = new THREE.BoxGeometry(5.6,1.6,1.2);
+  const n = Math.ceil(HALF*2/6)+1, inst = new THREE.InstancedMesh(bg, std(0xb7b1a3), n*4);
+  const m = new THREE.Matrix4(); let k=0;
+  for(let s=0;s<4;s++) for(let i=0;i<n;i++){
+    const a=-HALF+i*6, e=HALF+1.2;
+    const [x,z,rot] = s===0?[a,-e,0]:s===1?[a,e,0]:s===2?[-e,a,Math.PI/2]:[e,a,Math.PI/2];
+    m.makeRotationY(rot); m.setPosition(x,.8,z); inst.setMatrixAt(k++,m);
+  }
+  inst.castShadow = inst.receiveShadow = true; scene.add(inst);
+}
+
+// ---------- obstacles: circles for collision, meshes for looks ----------
+const obstacles = []; // {x,z,r}
+function clearOf(x,z,pad){ return obstacles.every(o=>Math.hypot(o.x-x,o.z-z)>o.r+pad); }
+function addRock(x,z){
+  const r = 2+rand()*2.4;
+  const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r,0), std(new THREE.Color().setHSL(.08,.18,.38+rand()*.15)));
+  m.scale.set(1,.55+rand()*.4,1); m.rotation.set(rand(),rand()*6,rand()); m.position.set(x,r*.3,z);
+  m.castShadow = m.receiveShadow = true; scene.add(m); obstacles.push({x,z,r:r*.92});
+}
+const crateGeo = new THREE.BoxGeometry(3,3,3), crateMat = std(0x8b6a3e), crateMat2 = std(0x6f7d4a);
+function addCrates(x,z){
+  const c = 1+((rand()*3)|0);
+  for(let i=0;i<c;i++){
+    const cx=x+(i%2)*3.2, cz=z+(i>1?3.2:0);
+    const m = new THREE.Mesh(crateGeo, rand()<.5?crateMat:crateMat2);
+    m.position.set(cx,1.5,cz); m.rotation.y = rand()*.3; m.castShadow = m.receiveShadow = true; scene.add(m);
+    obstacles.push({x:cx,z:cz,r:2.1});
+  }
+}
+const wallMat = std(0x9c8f7a);
+function addWall(x,z){
+  const rot = rand()<.5?0:Math.PI/2, len = 9;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len,2.6+rand()*1.5,1.4), wallMat);
+  m.position.set(x,1.3,z); m.rotation.y = rot; m.castShadow = m.receiveShadow = true; scene.add(m);
+  for(const off of [-3.4,-1.1,1.1,3.4]) obstacles.push({x:x+(rot?0:off), z:z+(rot?off:0), r:1.25});
+}
+for(let i=0,placed=0;placed<46 && i<500;i++){
+  const x=(rand()*2-1)*(HALF-8), z=(rand()*2-1)*(HALF-8);
+  if(!clearOf(x,z,7)) continue;
+  const roll = placed%3; if(roll===0) addRock(x,z); else if(roll===1) addCrates(x,z); else addWall(x,z);
+  placed++;
+}
+const spawnPts = [];
+for(let i=0;spawnPts.length<36 && i<800;i++){
+  const x=(rand()*2-1)*(HALF-6), z=(rand()*2-1)*(HALF-6);
+  if(clearOf(x,z,5)) spawnPts.push({x,z});
+}
+const slots = [];
+for(let i=0;slots.length<16 && i<800;i++){
+  const x=(rand()*2-1)*(HALF-8), z=(rand()*2-1)*(HALF-8);
+  if(clearOf(x,z,4) && slots.every(s=>Math.hypot(s.x-x,s.z-z)>18)) slots.push({x,z});
+}
+
+// ---------- powerups (deterministic schedule, claims shared via presence) ----------
+const nowSec = () => Date.now()/1000;
+const slotEpoch = i => Math.floor((nowSec()+i*1.9)/EPOCH);
+const slotType = (i,ep) => PU_TYPES[hash(i*7919+ep*104729)%PU_TYPES.length];
+const claimed = new Set(); // "slot:epoch"
+const myClaims = [];
+const puMeshes = slots.map((s,i)=>{
+  const g = new THREE.Group();
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.1,0), std(0xffffff,{emissive:0x000000,emissiveIntensity:.6}));
+  gem.castShadow = true;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.6,2.2,24), new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,side:THREE.DoubleSide}));
+  ring.rotation.x = -Math.PI/2; ring.position.y = .06;
+  g.add(gem, ring); g.position.set(s.x,0,s.z); scene.add(g);
+  return {g, gem, ring, type:null};
+});
+function slotAvailable(i){ return !claimed.has(i+":"+slotEpoch(i)); }
+
+// ---------- tank model ----------
+function makeLabel(){
+  const c = document.createElement("canvas"); c.width=256; c.height=72;
+  const tex = new THREE.CanvasTexture(c);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false,transparent:true}));
+  sp.scale.set(6.4,1.8,1); sp.position.y = 4.6; sp.renderOrder = 10;
+  let last = "";
+  return { sprite:sp, draw(name,hp,color){
+    const key = name+"|"+Math.round(hp)+"|"+color; if(key===last) return; last=key;
+    const x = c.getContext("2d"); x.clearRect(0,0,256,72);
+    x.font = "600 30px 'Chakra Petch', sans-serif"; x.textAlign="center";
+    x.lineWidth = 6; x.strokeStyle = "rgba(20,18,12,.85)"; x.strokeText(name,128,32);
+    x.fillStyle = "#f3ead6"; x.fillText(name,128,32);
+    x.fillStyle = "rgba(20,18,12,.75)"; x.fillRect(48,46,160,14);
+    x.fillStyle = hp>35?"#7cc35a":"#e0533a"; x.fillRect(50,48,156*Math.max(0,hp)/MAX_HP,10);
+    tex.needsUpdate = true;
+  }};
+}
+function makeTank(hex){
+  const g = new THREE.Group(), col = new THREE.Color(hex);
+  const body = std(col), dark = std(col.clone().multiplyScalar(.55)), track = std(0x2d2b26);
+  const add = (geo,mat,x,y,z,parent) => { const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.castShadow=m.receiveShadow=true; (parent||g).add(m); return m; };
+  add(new THREE.BoxGeometry(2.6,.9,4),body,0,1.05,0);
+  add(new THREE.BoxGeometry(2.5,.5,.9),dark,0,1.15,2.15).rotation.x = .55;
+  add(new THREE.BoxGeometry(.9,1.1,4.6),track,-1.65,.6,0);
+  add(new THREE.BoxGeometry(.9,1.1,4.6),track,1.65,.6,0);
+  const turret = new THREE.Group(); turret.position.y = 1.85; g.add(turret);
+  add(new THREE.BoxGeometry(1.9,.8,2.3),body,0,0,-.1,turret);
+  add(new THREE.CylinderGeometry(.42,.42,.2,8),dark,.35,.5,-.5,turret);
+  const barrel = add(new THREE.CylinderGeometry(.17,.21,3.2,8),dark,0,.05,2.5,turret); barrel.rotation.x = Math.PI/2;
+  add(new THREE.CylinderGeometry(.27,.27,.45,8),dark,0,.05,4.1,turret).rotation.x = Math.PI/2;
+  const shield = new THREE.Mesh(new THREE.SphereGeometry(3.5,18,12), new THREE.MeshBasicMaterial({color:0xb58cff,transparent:true,opacity:.18,depthWrite:false}));
+  shield.position.y = 1.4; shield.visible = false; g.add(shield);
+  const label = makeLabel(); g.add(label.sprite);
+  scene.add(g);
+  return {g, turret, barrel, shield, label};
+}
+
+// ---------- effects ----------
+const shotGeo = new THREE.SphereGeometry(.33,8,6);
+const shotMat = new THREE.MeshBasicMaterial({color:0xffe08a});
+const partGeo = new THREE.BoxGeometry(.5,.5,.5);
+const particles = [];
+function burst(x,y,z,color,count,power){
+  const mat = new THREE.MeshBasicMaterial({color,transparent:true});
+  for(let i=0;i<count;i++){
+    const m = new THREE.Mesh(partGeo, mat); m.position.set(x,y,z);
+    const s = .4+Math.random()*(power>1?1.4:.6); m.scale.setScalar(s); scene.add(m);
+    const a=Math.random()*Math.PI*2, v=(3+Math.random()*7)*power;
+    particles.push({m,mat,vx:Math.cos(a)*v,vy:4+Math.random()*8*power,vz:Math.sin(a)*v,life:.7+Math.random()*.6});
+  }
+}
+function explode(x,z){ burst(x,1.5,z,0xff9a3c,22,1.3); burst(x,1.5,z,0x3d3a33,14,1); shake = .6; }
+
+// ---------- player state ----------
+const me = { name:"", color:0, x:0,z:0,r:0,t:0,v:0, hp:MAX_HP, alive:true, kills:0, deaths:0, dead:null,
+  fx:{speed:0,rapid:0,shield:0,triple:0,heavy:0,bounce:0,cloak:0}, mines:0, nextFire:0, respawnAt:0, killedBy:"" };
+let myMines = [], mineSeq = 0, myWaves = [], waveSeq = 0, myDetonated = [];
+const detonated = new Set();  // "owner:id" mine keys that have gone off
+const mineMeshes = new Map(); // key -> mesh
+const waveSeen = new Set();
+let tank = null, started = false, shake = 0;
+const shots = []; // live projectiles: {m,x,z,vx,vz,life,owner,dmg}
+let myShots = [], shotSeq = 0;
+const remotes = new Map(); // peer -> remote
+const bots = [];
+let myPeer = null;
+
+function pickSpawn(){
+  const foes = [...remotes.values()].filter(r=>r.alive).map(r=>({x:r.x,z:r.z})).concat(bots.filter(b=>b.alive));
+  let best = spawnPts[0], bestD = -1;
+  for(const p of spawnPts){
+    const d = foes.length? Math.min(...foes.map(f=>Math.hypot(f.x-p.x,f.z-p.z))) : Math.random()*100;
+    if(d>bestD){ bestD=d; best=p; }
+  }
+  return best;
+}
+function respawn(){
+  const p = pickSpawn();
+  Object.assign(me,{x:p.x,z:p.z,r:Math.atan2(-p.x,-p.z),v:0,hp:MAX_HP,alive:true});
+  me.t = me.r; me.fx = {speed:0,rapid:0,shield:performance.now()/1000+2.5,triple:0,heavy:0,bounce:0,cloak:0}; me.mines = 0;
+  tank.g.visible = true; $("#dead").hidden = true;
+}
+
+// ---------- input ----------
+const keys = new Set();
+let mouse = {x:innerWidth/2,y:innerHeight/2,on:false}, firing = false;
+const touch = {move:null, aim:null};
+let mineBtnHeld = false, lookBackHeld = false;
+$("#mineBtn").addEventListener("pointerdown", e => { e.preventDefault(); mineBtnHeld = true; });
+const backBtn = $("#backBtn");
+backBtn.addEventListener("pointerdown", e => { e.preventDefault(); lookBackHeld = true; });
+for(const ev of ["pointerup","pointercancel","pointerleave"]) backBtn.addEventListener(ev, () => { lookBackHeld = false; });
+window.addEventListener("keydown", e => {
+  if(!started) return;
+  keys.add(e.code);
+  if(e.code==="Space"){ firing = true; e.preventDefault(); }
+  if(e.code.startsWith("Arrow")) e.preventDefault();
+});
+window.addEventListener("keyup", e => { keys.delete(e.code); if(e.code==="Space") firing = false; });
+window.addEventListener("blur", () => { keys.clear(); firing = false; });
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+canvas.addEventListener("pointerdown", e => {
+  if(!started) return;
+  if(e.pointerType==="touch"){
+    const side = e.clientX < innerWidth/2 ? "move" : "aim";
+    if(!touch[side]) touch[side] = {id:e.pointerId, ox:e.clientX, oy:e.clientY, dx:0, dy:0};
+    backBtn.hidden = false;
+    showSticks(); return;
+  }
+  mouse.on = true; mouse.x=e.clientX; mouse.y=e.clientY;
+  if(e.button===0) firing = true;
+});
+canvas.addEventListener("pointermove", e => {
+  if(e.pointerType==="touch"){
+    for(const side of ["move","aim"]){ const t=touch[side]; if(t && t.id===e.pointerId){ t.dx=e.clientX-t.ox; t.dy=e.clientY-t.oy; } }
+    showSticks(); return;
+  }
+  mouse.on = true; mouse.x=e.clientX; mouse.y=e.clientY;
+});
+const endTouch = e => {
+  if(e.pointerType==="touch"){ for(const side of ["move","aim"]) if(touch[side] && touch[side].id===e.pointerId) touch[side]=null; showSticks(); return; }
+  if(e.button===0) firing = false;
+};
+canvas.addEventListener("pointerup", endTouch);
+canvas.addEventListener("pointercancel", endTouch);
+function showSticks(){
+  for(const [side,id] of [["move","#stickL"],["aim","#stickR"]]){
+    const t = touch[side], el = $(id);
+    el.hidden = !t; if(!t) continue;
+    el.style.left = t.ox+"px"; el.style.top = t.oy+"px";
+    const len = Math.hypot(t.dx,t.dy), k = len>40?40/len:1;
+    el.firstElementChild.style.transform = `translate(${t.dx*k}px,${t.dy*k}px)`;
+  }
+  if(touch.move||touch.aim) $("#cross").hidden = true;
+}
+
+const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2(), aimPlane = new THREE.Plane(new THREE.Vector3(0,1,0),-1.8), hit = new THREE.Vector3(), tmp = new THREE.Vector3();
+function screenToGround(sx,sy){
+  ndc.set(sx/innerWidth*2-1, -(sy/innerHeight)*2+1);
+  raycaster.setFromCamera(ndc,camera);
+  return raycaster.ray.intersectPlane(aimPlane, hit);
+}
+
+// ---------- collisions ----------
+function pushOut(e, rad){
+  for(const o of obstacles){
+    const dx=e.x-o.x, dz=e.z-o.z, d=Math.hypot(dx,dz), min=o.r+rad;
+    if(d<min && d>1e-4){ e.x=o.x+dx/d*min; e.z=o.z+dz/d*min; if(e.v!==undefined) e.v*=.6; e.bumped=true; }
+  }
+  const lim = HALF-2.2;
+  if(Math.abs(e.x)>lim||Math.abs(e.z)>lim) e.bumped=true;
+  e.x = Math.max(-lim,Math.min(lim,e.x)); e.z = Math.max(-lim,Math.min(lim,e.z));
+}
+function pushFrom(e, others){
+  for(const o of others){
+    const dx=e.x-o.x, dz=e.z-o.z, d=Math.hypot(dx,dz), min=TANK_R*2;
+    if(d<min && d>1e-4){ e.x=o.x+dx/d*min; e.z=o.z+dz/d*min; }
+  }
+}
+
+// ---------- firing ----------
+// shot kinds: 0 normal, 1 heavy (bigger, slower), 2 ricochet (bounces off cover and walls)
+const heavyMat = new THREE.MeshBasicMaterial({color:0xff6a4d}), bounceMat = new THREE.MeshBasicMaterial({color:0x7ff2e4});
+function spawnShot(x,z,yaw,owner,dmg,kind){
+  kind = kind|0;
+  const m = new THREE.Mesh(shotGeo, kind===1?heavyMat:kind===2?bounceMat:shotMat); m.position.set(x,1.9,z); scene.add(m);
+  if(kind===1) m.scale.setScalar(1.8);
+  const sp = kind===1 ? 50 : 62;
+  shots.push({m,x,z,vx:Math.sin(yaw)*sp,vz:Math.cos(yaw)*sp,life:kind===2?2.2:1.4,owner,dmg,bounces:kind===2?3:0});
+}
+function fireFrom(e, owner, triple, dmg, kind){
+  const yaws = triple ? [e.t-.14,e.t,e.t+.14] : [e.t];
+  const out = [];
+  for(const y of yaws){
+    const x = e.x+Math.sin(e.t)*4.4, z = e.z+Math.cos(e.t)*4.4;
+    spawnShot(x,z,y,owner,dmg,kind); out.push([x,z,y]);
+  }
+  burst(e.x+Math.sin(e.t)*4.6,1.9,e.z+Math.cos(e.t)*4.6,0xffd27a,4,.3);
+  return out;
+}
+
+function takeDamage(dmg, byPeer, byName){
+  const t = performance.now()/1000;
+  if(!me.alive || me.fx.shield>t) { if(me.alive) burst(me.x,1.8,me.z,0xb58cff,5,.4); return; }
+  me.hp -= dmg; shake = Math.max(shake,.25);
+  if(me.hp<=0){
+    me.hp = 0; me.alive = false; me.deaths++;
+    me.dead = {i:me.deaths, b:byPeer, n:byName};
+    me.killedBy = byName; me.respawnAt = t+3.5;
+    tank.g.visible = false; explode(me.x,me.z);
+    feed(`<em>${esc(byName)}</em> destroyed <em>${esc(me.name)}</em>`);
+    $("#dead").hidden = false;
+  }
+}
+
+// ---------- shockwaves ----------
+const waveFx = [];
+const waveGeo = new THREE.RingGeometry(.85,1,48);
+function waveVisual(x,z){
+  const m = new THREE.Mesh(waveGeo, new THREE.MeshBasicMaterial({color:0xff5fa2,transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));
+  m.rotation.x = -Math.PI/2; m.position.set(x,.5,z); scene.add(m);
+  waveFx.push({m,age:0});
+  burst(x,1.2,z,0xff5fa2,16,.9);
+}
+function fireWave(t){
+  myWaves.push({id:++waveSeq,x:me.x,z:me.z,w:nowSec()});
+  waveVisual(me.x,me.z); shake = Math.max(shake,.4);
+  for(const b of bots) if(b.alive && Math.hypot(b.x-me.x,b.z-me.z)<WAVE_R) damageBot(b,WAVE_DMG,t);
+}
+function damageBot(b,dmg,t){
+  b.hp -= dmg;
+  if(b.hp<=0){ b.alive=false; b.respawnAt=t+4; b.model.g.visible=false; explode(b.x,b.z); me.kills++; bbReward("kill"); feed(`<em>${esc(me.name)}</em> destroyed <em>${esc(b.name)}</em>`); }
+}
+
+// ---------- mines ----------
+const mineGeo = new THREE.CylinderGeometry(.9,1.1,.35,10), mineMat = std(0x3b3a33);
+const mineLightGeo = new THREE.SphereGeometry(.2,6,4);
+function dropMine(t){
+  if(!me.alive || me.mines<=0) return;
+  me.mines--;
+  const x = me.x-Math.sin(me.r)*3.6, z = me.z-Math.cos(me.r)*3.6;
+  myMines.push({id:++mineSeq,x:r2(x),z:r2(z),at:t});
+  while(myMines.length>6) myMines.shift();
+}
+function mineMesh(key,x,z,mine){
+  let m = mineMeshes.get(key);
+  if(!m){
+    m = new THREE.Mesh(mineGeo, mineMat); m.position.set(x,.18,z); m.castShadow = true;
+    const light = new THREE.Mesh(mineLightGeo, new THREE.MeshBasicMaterial({color:mine?0xffd27a:0xff3b2e}));
+    light.position.y = .25; m.add(light); m.userData.light = light;
+    scene.add(m); mineMeshes.set(key,m);
+  }
+  return m;
+}
+function detonate(key,x,z){
+  detonated.add(key);
+  const m = mineMeshes.get(key); if(m){ scene.remove(m); mineMeshes.delete(key); }
+  explode(x,z);
+}
+function updateMines(t){
+  const live = new Set();
+  myMines = myMines.filter(m=>t-m.at<60);
+  for(const m of myMines){
+    const key = "me:"+m.id; live.add(key);
+    const mesh = mineMesh(key,m.x,m.z,true);
+    mesh.userData.light.visible = Math.sin(t*6)>0;
+    if(t-m.at<1) continue;
+    for(const b of bots) if(b.alive && Math.hypot(b.x-m.x,b.z-m.z)<2.6){
+      detonate(key,m.x,m.z); live.delete(key); m.dead = true; damageBot(b,MINE_DMG,t); break;
+    }
+  }
+  myMines = myMines.filter(m=>!m.dead);
+  for(const R of remotes.values()) for(const mn of (R.mines||[])){
+    const key = R.peer+":"+mn[0]; if(detonated.has(key)) continue;
+    const x=+mn[1], z=+mn[2]; live.add(key);
+    const mesh = mineMesh(key,x,z,false);
+    mesh.userData.light.visible = Math.sin(t*6)>0;
+    if(me.alive && Math.hypot(me.x-x,me.z-z)<2.6){
+      detonate(key,x,z); live.delete(key);
+      myDetonated.push(key); while(myDetonated.length>12) myDetonated.shift();
+      takeDamage(MINE_DMG, R.peer, R.name);
+    }
+  }
+  for(const [key,m] of mineMeshes) if(!live.has(key)){ scene.remove(m); mineMeshes.delete(key); }
+}
+
+// ---------- cloak ----------
+function setOpacity(model, op){
+  if(model.op===op) return; model.op = op;
+  model.g.traverse(o=>{
+    if(!o.isMesh || o===model.shield) return;
+    o.material.transparent = op<1; o.material.opacity = op; o.castShadow = op>.5;
+  });
+  model.label.sprite.visible = op>.3;
+}
+
+// ---------- bots (only when you're alone) ----------
+const BOT_NAMES = ["Bot Kestrel","Bot Mule","Bot Ferro"];
+let botsWantedAt = 0;
+function addBots(){
+  BOT_NAMES.forEach((n,i)=>{
+    const p = spawnPts[(i*11+5)%spawnPts.length];
+    const b = {id:"bot"+i, name:n, x:p.x, z:p.z, r:0, t:0, v:0, hp:MAX_HP, alive:true, kills:0, nextFire:0, respawnAt:0, goal:null, model:makeTank(BOT_PAINT)};
+    bots.push(b);
+  });
+}
+function removeBots(){ for(const b of bots) scene.remove(b.model.g); bots.length = 0; }
+function updateBots(dt,t){
+  for(const b of bots){
+    if(!b.alive){ if(t>b.respawnAt){ const p=pickSpawn(); Object.assign(b,{x:p.x,z:p.z,hp:MAX_HP,alive:true}); b.model.g.visible=true; } continue; }
+    const dMe = Math.hypot(me.x-b.x, me.z-b.z);
+    const hunting = me.alive && dMe<60 && (me.fx.cloak<=t || dMe<12);
+    if(!b.goal || Math.hypot(b.goal.x-b.x,b.goal.z-b.z)<4 || b.bumped){
+      b.goal = spawnPts[(Math.random()*spawnPts.length)|0]; b.bumped=false;
+    }
+    let gx=b.goal.x, gz=b.goal.z;
+    if(hunting && dMe>24){ gx=me.x; gz=me.z; }
+    const want = Math.atan2(gx-b.x, gz-b.z);
+    b.r = approach(b.r, want, 1.9*dt);
+    const ahead = Math.abs(wrap(want-b.r))<1 ? 1 : 0;
+    const target = (hunting && dMe<=24) ? .35 : ahead;
+    b.v += (target*11 - b.v)*Math.min(1,dt*3);
+    b.x += Math.sin(b.r)*b.v*dt; b.z += Math.cos(b.r)*b.v*dt;
+    pushOut(b,TANK_R); pushFrom(b, me.alive?[me]:[]);
+    const aimAt = hunting ? Math.atan2(me.x-b.x, me.z-b.z) : b.r;
+    b.t = approach(b.t, aimAt, 2.4*dt);
+    if(hunting && dMe<48 && t>b.nextFire && Math.abs(wrap(aimAt-b.t))<.12){
+      const save=b.t; b.t += (Math.random()-.5)*.16; fireFrom(b, b.id, false, 14); b.t=save;
+      b.nextFire = t+1.2+Math.random()*.9;
+    }
+    const M=b.model; M.g.position.set(b.x,0,b.z); M.g.rotation.y=b.r; M.turret.rotation.y=b.t-b.r; M.label.draw(b.name,b.hp,BOT_PAINT);
+  }
+}
+
+// ---------- networking via the artifact room ----------
+let room = null, netState = "connecting";
+function setNet(s, count){
+  netState = s;
+  const el = $("#net"), txt = $("#netText"), mn = $("#menuNet");
+  el.className = s==="online"?"on":s==="offline"?"off":"";
+  const msg = s==="online" ? (count>1?`${count} players online`:"Online, waiting for players") :
+              s==="offline" ? "Offline: training bots only" : "Connecting…";
+  txt.textContent = msg;
+  mn.textContent = s==="online" ? (count>1?`${count-1} other player${count>2?"s":""} in the arena now`:"Arena is empty. Bots will keep you company until someone joins.") :
+                   s==="offline" ? "Multiplayer isn't available in this view. You can still play against bots." : "Checking for other players…";
+}
+(async () => {
+  try { room = (window.claude && window.claude.use) ? await window.claude.use("room") : null; } catch(e){ room = null; }
+  if(!room){ setNet("offline"); return; }
+  room.onConnection(c => setNet(c?"online":"connecting", humanCount()), () => { room = null; setNet("offline"); });
+})();
+function humanCount(){ return room ? room.peers().filter(p=>p.kind==="viewer" && p.presence && p.presence.x!=null).length + (started?0:1) : 1; }
+
+let lastPeers = null, sendAt = 0;
+function sendPresence(t){
+  if(!room || !started || t<sendAt) return;
+  sendAt = t+0.066;
+  const wall = nowSec();
+  myShots = myShots.filter(s=>wall-s.w<1.5).slice(-12);
+  myWaves = myWaves.filter(w=>wall-w.w<2);
+  const ep = new Set(slots.map((_,i)=>i+":"+slotEpoch(i)));
+  while(myClaims.length && !ep.has(myClaims[0][0]+":"+myClaims[0][1])) myClaims.shift();
+  room.presence({
+    n:me.name, c:me.color, x:r2(me.x), z:r2(me.z), r:r2(me.r), t:r2(me.t), hp:Math.round(me.hp), a:me.alive?1:0,
+    sh:me.fx.shield>t?1:0, cl:me.fx.cloak>t?1:0, k:me.kills, s:myShots.map(s=>[s.id,r2(s.x),r2(s.z),r2(s.y),s.d,s.k]), d:me.dead, p:myClaims.slice(-12),
+    m:myMines.map(m=>[m.id,m.x,m.z]), w:myWaves.map(w=>[w.id,r2(w.x),r2(w.z)]), mx:myDetonated
+  }).catch(()=>{});
+}
+function syncPeers(ps){
+  const seen = new Set();
+  claimed.clear(); for(const c of myClaims) claimed.add(c[0]+":"+c[1]);
+  for(const p of ps){
+    if(p.sameTab){ myPeer = p.peer; continue; }
+    const s = p.presence;
+    if(p.kind!=="viewer" || !s || typeof s.x!=="number") continue;
+    seen.add(p.peer);
+    let R = remotes.get(p.peer);
+    const color = PAINT[(s.c|0)%PAINT.length] || PAINT[0];
+    const fresh = !R;
+    if(!R){
+      R = {peer:p.peer, model:makeTank(color), color, x:s.x, z:s.z, r:s.r||0, t:s.t||0, shotIds:new Set(), deadId:null, alive:true};
+      remotes.set(p.peer, R);
+      feed(`<em>${esc(String(s.n||"Someone").slice(0,14))}</em> rolled into the arena`);
+    }
+    if(R.color!==color){ scene.remove(R.model.g); R.model = makeTank(color); R.color = color; }
+    R.name = String(s.n||"Someone").slice(0,14);
+    R.tx=+s.x; R.tz=+s.z; R.tr=+s.r||0; R.tt=+s.t||0; R.hp=+s.hp||0; R.kills=s.k|0; R.shield=!!s.sh;
+    const alive = !!s.a;
+    if(R.alive && !alive && !fresh) explode(R.x,R.z);
+    if(!R.alive && alive){ R.x=R.tx; R.z=R.tz; }
+    R.alive = alive; R.model.g.visible = alive;
+    // projectiles
+    if(Array.isArray(s.s)) for(const sh of s.s){
+      if(!Array.isArray(sh) || R.shotIds.has(sh[0])) continue;
+      R.shotIds.add(sh[0]);
+      if(!fresh) spawnShot(+sh[1],+sh[2],+sh[3],p.peer,Math.min(40,Math.max(0,+sh[4]||0)),(sh[5]|0)%3);
+    }
+    // cloak, mines, shockwaves
+    R.cloak = !!s.cl;
+    R.mines = Array.isArray(s.m) ? s.m.filter(Array.isArray).slice(0,6) : [];
+    if(Array.isArray(s.w)) for(const w of s.w){
+      if(!Array.isArray(w)) continue;
+      const key = p.peer+":"+w[0]; if(waveSeen.has(key)) continue; waveSeen.add(key);
+      if(fresh) continue;
+      const wx=+w[1], wz=+w[2]; waveVisual(wx,wz);
+      if(me.alive && Math.hypot(me.x-wx,me.z-wz)<WAVE_R) takeDamage(WAVE_DMG, p.peer, R.name);
+    }
+    if(Array.isArray(s.mx)) for(const key of s.mx){
+      if(typeof key!=="string" || detonated.has(key)) continue;
+      const [owner,id] = key.split(":");
+      if(owner===myPeer){
+        const mine = myMines.find(m=>String(m.id)===id);
+        if(mine){ myMines = myMines.filter(m=>m!==mine); detonate("me:"+id,mine.x,mine.z); }
+        detonated.add(key);
+      } else {
+        const mm = mineMeshes.get(key);
+        if(mm) detonate(key,mm.position.x,mm.position.z); else detonated.add(key);
+      }
+    }
+    if(R.shotIds.size>200) R.shotIds = new Set([...R.shotIds].slice(-60));
+    // deaths and kill credit
+    const d = s.d;
+    if(d && d.i!==R.deadId){
+      if(R.deadId!==null || !fresh){
+        if(d.b===myPeer){ me.kills++; bbReward("kill"); feed(`<em>${esc(me.name)}</em> destroyed <em>${esc(R.name)}</em>`); }
+        else { const kn = remotes.get(d.b)?.name || String(d.n||"Someone").slice(0,14); feed(`<em>${esc(kn)}</em> destroyed <em>${esc(R.name)}</em>`); }
+      }
+      R.deadId = d.i;
+    }
+    if(Array.isArray(s.p)) for(const c of s.p) if(Array.isArray(c)) claimed.add((c[0]|0)+":"+(c[1]|0));
+  }
+  for(const [peer,R] of remotes) if(!seen.has(peer)){ scene.remove(R.model.g); remotes.delete(peer); feed(`<em>${esc(R.name||"Someone")}</em> left`); }
+  if(room) setNet(room.connected()?"online":"connecting", remotes.size+1);
+}
+
+// ---------- HUD ----------
+const esc = s => String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function feed(html){
+  const f = $("#feed"), d = document.createElement("div"); d.innerHTML = html; f.prepend(d);
+  while(f.children.length>4) f.lastChild.remove();
+  setTimeout(()=>d.remove(), 5000);
+}
+$("#legend").innerHTML = PU_TYPES.map(k=>`<span><i style="background:${PU[k].css}"></i>${PU[k].label}</span>`).join("");
+let boardAt = 0;
+function drawHud(t){
+  $("#hpfill").style.width = (me.hp/MAX_HP*100)+"%";
+  $("#hpbar").classList.toggle("low", me.hp<=35);
+  $("#hpText").textContent = `${Math.round(me.hp)} / ${MAX_HP}`;
+  $("#fx").innerHTML = TIMED.filter(k=>me.fx[k]>t)
+    .map(k=>`<span class="chip" style="background:${PU[k].css}">${PU[k].label} ${Math.ceil(me.fx[k]-t)}s</span>`).join("")
+    + (me.mines>0 ? `<span class="chip" style="background:${PU.mines.css}">Mines ${me.mines}</span>` : "");
+  const mb = $("#mineBtn"); mb.hidden = !(me.mines>0 && me.alive); mb.textContent = `Drop mine (${me.mines})`;
+  if(!me.alive) $("#deadText").textContent = `by ${me.killedBy} · redeploying in ${Math.max(0,Math.ceil(me.respawnAt-t))}`;
+  if(t>boardAt){
+    boardAt = t+.3;
+    const rows = [{n:me.name,k:me.kills,c:PAINT[me.color],me:true}]
+      .concat([...remotes.values()].map(r=>({n:r.name,k:r.kills,c:r.color})))
+      .concat(bots.map(b=>({n:b.name,k:b.kills,c:BOT_PAINT})))
+      .sort((a,b)=>b.k-a.k);
+    $("#boardList").innerHTML = rows.map(r=>`<li class="${r.me?"me":""}"><span class="sw" style="background:${r.c}"></span><span>${esc(r.n)}</span><span>${r.k}</span></li>`).join("");
+  }
+  // minimap
+  const mc = $("#minimap"), x = mc.getContext("2d"), S = mc.width, k = S/(HALF*2), P = (v)=> (v+HALF)*k;
+  x.clearRect(0,0,S,S); x.fillStyle="rgba(205,180,135,.25)"; x.fillRect(0,0,S,S);
+  x.fillStyle="rgba(40,36,28,.75)";
+  for(const o of obstacles){ x.beginPath(); x.arc(S-P(o.x),S-P(o.z),Math.max(2,o.r*k),0,7); x.fill(); }
+  slots.forEach((s,i)=>{ if(!slotAvailable(i)) return; x.fillStyle=PU[slotType(i,slotEpoch(i))].css; x.fillRect(S-P(s.x)-4,S-P(s.z)-4,8,8); });
+  const dot = (e,c,big)=>{ x.fillStyle=c; x.beginPath(); x.arc(S-P(e.x),S-P(e.z),big?7:5,0,7); x.fill(); x.strokeStyle="#1b1a14"; x.lineWidth=2; x.stroke(); };
+  for(const r of remotes.values()) if(r.alive && !r.cloak) dot(r,r.color);
+  for(const m of myMines){ x.fillStyle="#ffd27a"; x.fillRect(S-P(m.x)-3,S-P(m.z)-3,6,6); }
+  for(const b of bots) if(b.alive) dot(b,BOT_PAINT);
+  if(me.alive){ dot(me,"#f2b134",true); x.strokeStyle="#f2b134"; x.lineWidth=3; x.beginPath(); x.moveTo(S-P(me.x),S-P(me.z)); x.lineTo(S-P(me.x+Math.sin(me.t)*10),S-P(me.z+Math.cos(me.t)*10)); x.stroke(); }
+}
+
+// ---------- main loop ----------
+let last = performance.now()/1000, camYaw = 0, hintTimer = 0;
+function frame(){
+  requestAnimationFrame(frame);
+  const t = performance.now()/1000, dt = Math.min(.05, t-last); last = t;
+
+  // network in
+  if(room){ const ps = room.peers(); if(ps!==lastPeers){ lastPeers = ps; syncPeers(ps); } }
+
+  // bots appear only while you're alone
+  if(started){
+    if(remotes.size===0 && bots.length===0){ if(!botsWantedAt) botsWantedAt = t+2; if(t>botsWantedAt){ addBots(); botsWantedAt=0; } }
+    if(remotes.size>0 && bots.length){ removeBots(); feed("Training bots withdrew. Real opponents incoming."); }
+  }
+
+  if(started && me.alive){
+    let fwd=0, turn=0;
+    if(keys.has("KeyW")||keys.has("ArrowUp")) fwd+=1;
+    if(keys.has("KeyS")||keys.has("ArrowDown")) fwd-=1;
+    if(keys.has("KeyA")||keys.has("ArrowLeft")) turn+=1;
+    if(keys.has("KeyD")||keys.has("ArrowRight")) turn-=1;
+    if(touch.move){ fwd = Math.max(-1,Math.min(1,-touch.move.dy/45)); turn = Math.max(-1,Math.min(1,-touch.move.dx/45)); }
+    const boost = me.fx.speed>t ? 1.65 : 1;
+    me.r += turn*2.3*dt*(fwd<0?-1:1);
+    me.v += (fwd*15*boost - me.v)*Math.min(1,dt*4);
+    me.x += Math.sin(me.r)*me.v*dt; me.z += Math.cos(me.r)*me.v*dt;
+    pushOut(me,TANK_R);
+    pushFrom(me,[...remotes.values()].filter(r=>r.alive).concat(bots.filter(b=>b.alive)));
+
+    // aim
+    let aim = null;
+    if(touch.aim && Math.hypot(touch.aim.dx,touch.aim.dy)>12){
+      tmp.set(me.x,1.8,me.z).project(camera);
+      const sx=(tmp.x+1)/2*innerWidth, sy=(1-tmp.y)/2*innerHeight;
+      aim = screenToGround(sx+touch.aim.dx*4, sy+touch.aim.dy*4);
+    } else if(!touch.aim && mouse.on){ aim = screenToGround(mouse.x, mouse.y); }
+    const want = aim ? Math.atan2(aim.x-me.x, aim.z-me.z) : me.r;
+    me.t = approach(me.t, want, 4.5*dt);
+
+    const shooting = firing || (touch.aim && Math.hypot(touch.aim.dx,touch.aim.dy)>12);
+    if(shooting && t>=me.nextFire){
+      const triple = me.fx.triple>t, heavy = me.fx.heavy>t;
+      const kind = heavy ? 1 : me.fx.bounce>t ? 2 : 0;
+      const dmg = heavy ? (triple?30:40) : (triple?18:25);
+      for(const [x,z,y] of fireFrom(me,"me",triple,dmg,kind)) myShots.push({id:++shotSeq,x,z,y,d:dmg,k:kind,w:nowSec()});
+      me.nextFire = t + (me.fx.rapid>t ? .18 : .55) + (heavy ? .2 : 0);
+      tank.barrel.position.z = heavy ? 1.6 : 2.0;
+      if(heavy) shake = Math.max(shake,.15);
+    }
+    if(keys.has("KeyE") || mineBtnHeld){ keys.delete("KeyE"); mineBtnHeld = false; dropMine(t); }
+
+    // pickups
+    slots.forEach((s,i)=>{
+      if(!slotAvailable(i) || Math.hypot(s.x-me.x,s.z-me.z)>3.2) return;
+      const ep = slotEpoch(i), type = slotType(i,ep);
+      myClaims.push([i,ep]); claimed.add(i+":"+ep);
+      if(type==="repair") me.hp = Math.min(MAX_HP, me.hp+50);
+      else if(type==="mines") me.mines = Math.min(6, me.mines+3);
+      else if(type==="wave") fireWave(t);
+      else me.fx[type] = t+PU[type].dur;
+      burst(s.x,1.5,s.z,PU[type].color,14,.6);
+      feed(`Picked up <em>${PU[type].label}</em>`);
+    });
+  } else if(started && !me.alive && t>me.respawnAt){ respawn(); }
+
+  if(started){ updateBots(dt,t); updateMines(t); }
+  for(let i=waveFx.length-1;i>=0;i--){
+    const w = waveFx[i]; w.age += dt;
+    const s = 1+w.age/.6*(WAVE_R-1); w.m.scale.set(s,s,s); w.m.material.opacity = .8*(1-w.age/.6);
+    if(w.age>=.6){ scene.remove(w.m); waveFx.splice(i,1); }
+  }
+
+  // remote interpolation
+  const k = 1-Math.exp(-dt*12);
+  for(const R of remotes.values()){
+    if(R.tx===undefined) continue;
+    R.x += (R.tx-R.x)*k; R.z += (R.tz-R.z)*k;
+    R.r += wrap(R.tr-R.r)*k; R.t += wrap(R.tt-R.t)*k;
+    const M = R.model; M.g.position.set(R.x,0,R.z); M.g.rotation.y = R.r; M.turret.rotation.y = R.t-R.r;
+    M.shield.visible = R.shield && !R.cloak; M.label.draw(R.name,R.hp,R.color);
+    setOpacity(M, R.cloak ? (Math.hypot(R.x-me.x,R.z-me.z)<12 ? .3 : .08) : 1);
+  }
+
+  // projectiles
+  for(let i=shots.length-1;i>=0;i--){
+    const s = shots[i];
+    s.x += s.vx*dt; s.z += s.vz*dt; s.life -= dt; s.m.position.set(s.x,1.9,s.z);
+    let dead = s.life<=0;
+    if(!dead && (Math.abs(s.x)>HALF-.5 || Math.abs(s.z)>HALF-.5)){
+      if(s.bounces>0){
+        s.bounces--;
+        if(Math.abs(s.x)>HALF-.5){ s.vx=-s.vx; s.x=Math.sign(s.x)*(HALF-.6); }
+        if(Math.abs(s.z)>HALF-.5){ s.vz=-s.vz; s.z=Math.sign(s.z)*(HALF-.6); }
+        burst(s.x,1.6,s.z,0x7ff2e4,3,.25);
+      } else dead = true;
+    }
+    if(!dead) for(const o of obstacles){
+      const dx=s.x-o.x, dz=s.z-o.z, d=Math.hypot(dx,dz);
+      if(d<o.r+.3){
+        if(s.bounces>0){
+          s.bounces--; const nx=dx/d, nz=dz/d, dot=s.vx*nx+s.vz*nz;
+          s.vx-=2*dot*nx; s.vz-=2*dot*nz; s.x=o.x+nx*(o.r+.35); s.z=o.z+nz*(o.r+.35);
+          burst(s.x,1.6,s.z,0x7ff2e4,3,.25);
+        } else { dead=true; burst(s.x,1.6,s.z,0x9c8f7a,5,.35); }
+        break;
+      }
+    }
+    if(!dead && s.owner!=="me" && me.alive && Math.hypot(me.x-s.x,me.z-s.z)<TANK_R){
+      dead = true; burst(s.x,1.8,s.z,0xffb347,6,.45);
+      const bot = bots.find(b=>b.id===s.owner);
+      const name = bot ? bot.name : (remotes.get(s.owner)?.name || "Someone");
+      const wasAlive = me.alive;
+      takeDamage(s.dmg, bot ? "bot" : s.owner, name);
+      if(wasAlive && !me.alive && bot) bot.kills++;
+    }
+    if(!dead && !String(s.owner).startsWith("bot")) for(const b of bots){
+      if(b.alive && Math.hypot(b.x-s.x,b.z-s.z)<TANK_R){
+        dead = true; burst(s.x,1.8,s.z,0xffb347,6,.45);
+        if(s.owner==="me") damageBot(b,s.dmg,t);
+        break;
+      }
+    }
+    if(!dead) for(const R of remotes.values()){
+      if(R.peer!==s.owner && R.alive && Math.hypot(R.x-s.x,R.z-s.z)<TANK_R){ dead = true; burst(s.x,1.8,s.z,R.shield?0xb58cff:0xffb347,6,.45); break; }
+    }
+    if(dead){ scene.remove(s.m); shots.splice(i,1); }
+  }
+
+  // particles
+  for(let i=particles.length-1;i>=0;i--){
+    const p = particles[i]; p.life -= dt;
+    p.vy -= 22*dt; p.m.position.x += p.vx*dt; p.m.position.y = Math.max(.2,p.m.position.y+p.vy*dt); p.m.position.z += p.vz*dt;
+    p.m.rotation.x += dt*5; p.mat.opacity = Math.min(1,p.life*2);
+    if(p.life<=0){ scene.remove(p.m); particles.splice(i,1); }
+  }
+
+  // powerup visuals
+  puMeshes.forEach((P,i)=>{
+    const avail = slotAvailable(i); P.g.visible = avail; if(!avail) return;
+    const type = slotType(i,slotEpoch(i));
+    if(P.type!==type){ P.type=type; P.gem.material.color.setHex(PU[type].color); P.gem.material.emissive.setHex(PU[type].color); P.ring.material.color.setHex(PU[type].color); }
+    P.gem.position.y = 1.6+Math.sin(t*2.4+i)*.35; P.gem.rotation.y = t*1.6+i;
+  });
+
+  // my tank
+  if(tank){
+    tank.g.position.set(me.x,0,me.z); tank.g.rotation.y = me.r; tank.turret.rotation.y = me.t-me.r;
+    tank.barrel.position.z += (2.5-tank.barrel.position.z)*Math.min(1,dt*10);
+    tank.shield.visible = me.fx.shield>t; tank.label.draw(me.name,me.hp,PAINT[me.color]);
+    setOpacity(tank, me.fx.cloak>t ? .35 : 1);
+  }
+
+  // camera: chase cam locked behind the hull; hold B to look behind
+  if(started){
+    const lookBack = keys.has("KeyB") || lookBackHeld;
+    const camTarget = me.r + (lookBack ? Math.PI : 0), camDiff = wrap(camTarget-camYaw);
+    camYaw += camDiff*Math.min(1, dt*(Math.abs(camDiff)>1.2 ? 12 : 6));
+    $("#rearTag").hidden = !lookBack;
+    shake = Math.max(0, shake-dt*1.6);
+    const sx=(Math.random()-.5)*shake, sz=(Math.random()-.5)*shake;
+    camera.position.set(me.x-Math.sin(camYaw)*17+sx, 13+sx, me.z-Math.cos(camYaw)*17+sz);
+    camera.lookAt(me.x+Math.sin(camYaw)*7, 1, me.z+Math.cos(camYaw)*7);
+    sun.position.set(me.x+40,70,me.z+25); sun.target.position.set(me.x,0,me.z);
+    drawHud(t); sendPresence(t);
+    const c = $("#cross"); c.hidden = !mouse.on || !!(touch.move||touch.aim); c.style.left = mouse.x+"px"; c.style.top = mouse.y+"px";
+    if(hintTimer && t>hintTimer){ $("#hint").style.opacity = 0; hintTimer = 0; }
+  } else {
+    const a = t*.08; camera.position.set(Math.sin(a)*70,38,Math.cos(a)*70); camera.lookAt(0,0,0);
+    sun.position.set(40,70,25); sun.target.position.set(0,0,0);
+  }
+  renderer.render(scene,camera);
+}
+
+// ---------- briefing / deploy ----------
+let paint = parseInt(store.get("dustline.paint")||"",10); if(!(paint>=0 && paint<PAINT.length)) paint = (Math.random()*PAINT.length)|0;
+const sw = $("#swatches");
+PAINT.forEach((c,i)=>{
+  const b = document.createElement("button"); b.type="button"; b.id="paint"+i; b.style.background=c; b.setAttribute("aria-label","Paint "+(i+1));
+  b.setAttribute("aria-pressed", String(i===paint));
+  b.onclick = () => { paint=i; [...sw.children].forEach((x,j)=>x.setAttribute("aria-pressed",String(j===i))); };
+  sw.appendChild(b);
+});
+$("#callsign").value = store.get("dustline.name") || "";
+$("#briefForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = ($("#callsign").value.trim() || "Tanker "+((Math.random()*90+10)|0)).slice(0,14);
+  store.set("dustline.name",name); store.set("dustline.paint",String(paint));
+  me.name = name; me.color = paint; tank = makeTank(PAINT[paint]);
+  respawn(); started = true;
+  $("#menu").hidden = true; canvas.classList.remove("menu");
+  for(const id of ["#status","#board","#mapwrap","#legend","#hint"]) $(id).hidden = false;
+  $("#callsignOut").textContent = name; $("#callsignOut").style.color = PAINT[paint];
+  hintTimer = performance.now()/1000 + 10;
+  canvas.focus();
+});
+frame();
+})();
+</script>
+
+</body></html>

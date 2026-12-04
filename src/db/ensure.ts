@@ -1,0 +1,273 @@
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+
+/**
+ * Idempotent, self-healing schema repair.
+ *
+ * If the deployed database was created before a schema change (e.g. it is
+ * missing the `password_hash` column), normal queries fail and signup/login
+ * die with a generic 500. When a route spots that class of error it calls
+ * this once to bring the table up to date, then retries the operation.
+ *
+ * Everything here is `if not exists`, so it is safe to run any number of
+ * times, including against a fully up-to-date database.
+ */
+export const STATEMENTS = [
+  `create table if not exists players (
+     id uuid primary key default gen_random_uuid(),
+     name text not null,
+     name_key text not null,
+     password_hash text not null default '',
+     secret text not null,
+     emoji text not null default '🔥',
+     clicks integer not null default 0,
+     created_at timestamptz not null default now(),
+     updated_at timestamptz not null default now()
+   )`,
+  `alter table players add column if not exists password_hash text not null default ''`,
+  `alter table players add column if not exists secret text not null default ''`,
+  `alter table players add column if not exists emoji text not null default '🔥'`,
+  `alter table players add column if not exists clicks integer not null default 0`,
+  `alter table players add column if not exists created_at timestamptz not null default now()`,
+  `alter table players add column if not exists updated_at timestamptz not null default now()`,
+  `alter table players add column if not exists highest_cps double precision not null default 0`,
+  `alter table players add column if not exists active_seconds double precision not null default 0`,
+  `alter table players add column if not exists click_frac double precision not null default 0`,
+  `alter table players add column if not exists boost_until timestamptz`,
+  `alter table players add column if not exists boost_pending_at timestamptz`,
+  `alter table players add column if not exists casino_net bigint not null default 0`,
+  // balances are 64-bit now that bets and gifts have no upper limit (a big win could pass 2.1 billion)
+  `do $$ begin
+     if (select data_type from information_schema.columns where table_schema = current_schema() and table_name = 'players' and column_name = 'clicks') = 'integer' then
+       alter table players alter column clicks type bigint;
+     end if;
+   end $$`,
+  `create table if not exists fame_fret (
+     player_id uuid primary key references players(id) on delete cascade,
+     score integer not null,
+     song text not null,
+     diff text not null,
+     stars integer not null default 1,
+     achieved_at timestamptz not null default now(),
+     last_submit_at timestamptz not null default now()
+   )`,
+  `create index if not exists fame_fret_score_idx on fame_fret (score desc, achieved_at asc)`,
+  `create table if not exists fame_banned (
+     player_id uuid primary key references players(id) on delete cascade,
+     created_at timestamptz not null default now()
+   )`,
+  `create table if not exists fame_boost (
+     player_id uuid primary key references players(id) on delete cascade,
+     bonus integer not null
+   )`,
+  `create table if not exists fame_state (
+     id integer primary key,
+     refreshed_at timestamptz not null default 'epoch'
+   )`,
+  `create index if not exists players_casino_net_idx on players (casino_net desc)`,
+  `create unique index if not exists players_name_key_unique on players (name_key)`,
+  `create index if not exists players_clicks_idx on players (clicks desc nulls last)`,
+  `create table if not exists admin_messages (
+     id uuid primary key default gen_random_uuid(),
+     recipient_id uuid not null references players(id) on delete cascade,
+     from_name text not null default 'Admin',
+     body text not null,
+     created_at timestamptz not null default now(),
+     read_at timestamptz
+   )`,
+  `alter table admin_messages add column if not exists from_name text not null default 'Admin'`,
+  `alter table admin_messages add column if not exists read_at timestamptz`,
+  `create index if not exists admin_messages_recipient_idx on admin_messages (recipient_id, read_at)`,
+  `create table if not exists admin_inbox (
+     id uuid primary key default gen_random_uuid(),
+     sender_id uuid not null references players(id) on delete cascade,
+     body text not null,
+     created_at timestamptz not null default now(),
+     handled_at timestamptz
+   )`,
+  `create index if not exists admin_inbox_open_idx on admin_inbox (handled_at, created_at)`,
+  `create index if not exists admin_inbox_sender_idx on admin_inbox (sender_id, created_at)`,
+  `create table if not exists clubs (
+     id uuid primary key default gen_random_uuid(),
+     name text not null,
+     name_key text not null,
+     owner_id uuid not null references players(id) on delete cascade,
+     is_public boolean not null default true,
+     created_at timestamptz not null default now()
+   )`,
+  `create unique index if not exists clubs_name_key_unique on clubs (name_key)`,
+  `create table if not exists club_members (
+     club_id uuid not null references clubs(id) on delete cascade,
+     player_id uuid not null references players(id) on delete cascade,
+     joined_at timestamptz not null default now()
+   )`,
+  `create unique index if not exists club_members_player_unique on club_members (player_id)`,
+  `create index if not exists club_members_club_idx on club_members (club_id)`,
+  `create table if not exists club_invites (
+     id uuid primary key default gen_random_uuid(),
+     club_id uuid not null references clubs(id) on delete cascade,
+     player_id uuid not null references players(id) on delete cascade,
+     invited_by text not null,
+     created_at timestamptz not null default now()
+   )`,
+  `create index if not exists club_invites_player_idx on club_invites (player_id)`,
+  `create index if not exists club_invites_club_idx on club_invites (club_id)`,
+  `create table if not exists polls (
+     id uuid primary key default gen_random_uuid(),
+     question text not null,
+     options text[] not null,
+     created_by text not null default 'Admin',
+     created_at timestamptz not null default now()
+   )`,
+  `create table if not exists poll_votes (
+     poll_id uuid not null references polls(id) on delete cascade,
+     player_id uuid not null references players(id) on delete cascade,
+     option_index integer not null,
+     voted_at timestamptz not null default now(),
+     primary key (poll_id, player_id)
+   )`,
+  `create index if not exists poll_votes_poll_idx on poll_votes (poll_id)`,
+  `create table if not exists click_buckets (
+     bucket timestamptz primary key,
+     clicks bigint not null default 0
+   )`,
+  `create table if not exists casino_rooms (
+     id uuid primary key default gen_random_uuid(),
+     game text not null,
+     number integer not null,
+     state jsonb not null,
+     created_at timestamptz not null default now(),
+     updated_at timestamptz not null default now()
+   )`,
+  `create unique index if not exists casino_rooms_game_number_unique on casino_rooms (game, number)`,
+  `create table if not exists casino_seats (
+     player_id uuid primary key references players(id) on delete cascade,
+     room_id uuid not null references casino_rooms(id) on delete cascade,
+     joined_at timestamptz not null default now(),
+     last_seen timestamptz not null default now()
+   )`,
+  `create index if not exists casino_seats_room_idx on casino_seats (room_id)`,
+  `create table if not exists game_rewards (
+     player_id uuid primary key references players(id) on delete cascade,
+     window_start bigint not null default 0,
+     earned integer not null default 0,
+     last jsonb not null default '{}'::jsonb
+   )`,
+  `create table if not exists playtest_applications (
+     id uuid primary key default gen_random_uuid(),
+     player_id uuid not null unique references players(id) on delete cascade,
+     answers jsonb not null default '{}'::jsonb,
+     status text not null default 'pending',
+     created_at timestamptz not null default now(),
+     decided_at timestamptz,
+     decided_by text
+   )`,
+  `create index if not exists playtest_status_idx on playtest_applications (status)`,
+  `create table if not exists pixel_wall (
+     x smallint not null,
+     y smallint not null,
+     owner_id uuid references players(id) on delete set null,
+     color smallint not null default 0,
+     price integer not null default 5,
+     updated_at timestamptz not null default now(),
+     primary key (x, y)
+   )`,
+  `create table if not exists wall_state (
+     id integer primary key,
+     last_buy_ms bigint not null
+   )`,
+  `insert into wall_state (id, last_buy_ms) values (1, (extract(epoch from now()) * 1000)::bigint) on conflict (id) do nothing`,
+  `create index if not exists pixel_wall_updated_idx on pixel_wall (updated_at)`,
+  `create index if not exists pixel_wall_owner_idx on pixel_wall (owner_id)`,
+  `create table if not exists lottery_pot (
+     id integer primary key,
+     balance bigint not null default 0
+   )`,
+  `insert into lottery_pot (id, balance) values (1, 0) on conflict (id) do nothing`,
+  `create table if not exists lottery_tickets (
+     id bigserial primary key,
+     player_id uuid not null references players(id) on delete cascade,
+     draw_at timestamptz not null,
+     qty integer not null,
+     created_at timestamptz not null default now()
+   )`,
+  `create table if not exists click_transfers (
+     id uuid primary key default gen_random_uuid(),
+     from_id uuid references players(id) on delete set null,
+     to_id uuid references players(id) on delete set null,
+     amount bigint not null,
+     note text not null default '',
+     created_at timestamptz not null default now()
+   )`,
+  `alter table click_transfers alter column amount type bigint`,
+  `create index if not exists click_transfers_from_idx on click_transfers (from_id, created_at)`,
+  `create index if not exists click_transfers_to_idx on click_transfers (to_id, created_at)`,
+  `create unlogged table if not exists room_peers (
+     room text not null,
+     peer text not null,
+     presence jsonb not null default '{}'::jsonb,
+     updated_at timestamptz not null default now(),
+     primary key (room, peer)
+   )`,
+  `create index if not exists room_peers_updated_idx on room_peers (updated_at)`,
+  `create table if not exists debt_takes (
+     id bigserial primary key,
+     player_id uuid not null references players(id) on delete cascade,
+     draw_at timestamptz not null,
+     amount integer not null,
+     qty integer not null default 1,
+     created_at timestamptz not null default now()
+   )`,
+  `alter table debt_takes add column if not exists qty integer not null default 1`,
+  `drop index if exists debt_takes_player_draw_unique`,
+  `create index if not exists debt_takes_draw_idx on debt_takes (draw_at)`,
+  `create table if not exists debt_draws (
+     draw_at timestamptz primary key,
+     loser_id uuid references players(id) on delete set null,
+     loser_name text not null,
+     loser_emoji text not null default '',
+     owed bigint not null,
+     takers integer not null,
+     balance_after bigint not null,
+     drawn_at timestamptz not null default now()
+   )`,
+  `create table if not exists debt_chores (
+     player_id uuid primary key references players(id) on delete cascade,
+     last_at timestamptz not null default 'epoch',
+     done integer not null default 0
+   )`,
+  `create index if not exists lottery_tickets_draw_idx on lottery_tickets (draw_at)`,
+  `create index if not exists lottery_tickets_player_idx on lottery_tickets (player_id, draw_at)`,
+  `create table if not exists lottery_draws (
+     draw_at timestamptz primary key,
+     winner_id uuid references players(id) on delete set null,
+     winner_name text not null,
+     winner_emoji text not null default '',
+     prize bigint not null,
+     tickets integer not null,
+     entrants integer not null,
+     drawn_at timestamptz not null default now()
+   )`,
+];
+
+let inflight: Promise<boolean> | null = null;
+
+export function ensureSchema(): Promise<boolean> {
+  if (!inflight) {
+    inflight = (async () => {
+      for (const statement of STATEMENTS) {
+        await db.execute(sql.raw(statement));
+      }
+      return true;
+    })()
+      .catch((error) => {
+        console.error("ensureSchema failed", error);
+        return false;
+      })
+      .finally(() => {
+        // allow a later request to try again if this attempt failed
+        inflight = null;
+      });
+  }
+  return inflight;
+}

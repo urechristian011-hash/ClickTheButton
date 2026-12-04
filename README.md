@@ -1,2 +1,388 @@
-# ClickTheButton
-A big button you click
+# The Big Button
+
+One enormous button. A live global leaderboard of **real people only**. Every press is persisted to PostgreSQL.
+
+- **Big red button** with ripples, floating `+1`s, optional click sound, haptics and a clicks/sec meter
+- **Leaderboard** of the top 25 clickers, refreshed every 2.5s, with your own row pinned if you're outside the top
+- **Password-protected accounts** — pick a name, an emoji avatar and a password (hashed with scrypt). Log in from any device to keep building the same score. If a row is on the board, a human made it.
+- Clicks are **batched** (every 600ms) so mashing never floods the database, and queued clicks are flushed with `navigator.sendBeacon` when you close the tab
+- Server-side rate clamping (token bucket: ~25 clicks/sec sustained, 60-click burst) keeps scripted cheaters in check
+
+## Tech
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 16 (App Router) |
+| Styling | Tailwind CSS v4 |
+| Database | PostgreSQL + Drizzle ORM (`pg` driver) |
+| Hosting | Netlify (Next.js Runtime) or AWS Elastic Beanstalk |
+
+### Routes
+
+| Route | Purpose |
+| --- | --- |
+| `POST /api/players` | Create an account (name + emoji + password), returns `{ id, secret }` session |
+| `POST /api/login` | Verify name + password, returns the session `{ id, secret }` for this device |
+| `POST /api/clicks` | Add a batch of clicks (auth via `id` + `secret` session token) |
+| `GET /api/leaderboard?playerId=…` | Top 25 real players, totals, and your rank |
+| `GET /api/health` | DB connectivity check |
+
+### Play-test routes
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/playtest/status` | Your application status and whether the Games tab is open to you |
+| `POST /api/playtest/apply` | Submit (or resubmit) the application form |
+| `POST /api/admin/playtest` | Admin only: list applications, `action: approve` / `deny` with `applicationId` |
+
+### Games route
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/games/reward` | An embedded game reports a win or kill (`game`, `event`). The server decides whether it pays |
+
+### Casino routes
+
+All casino routes are `POST` with `playerId` + `secret` in the body.
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/casino/lobby` | The table list (rooms, seated humans, bots) and where you are sitting |
+| `POST /api/casino/join` | Sit down at a game (`game`, optional `roomId`, `buyIn` for poker) |
+| `POST /api/casino/room` | Heartbeat + the current view of your table |
+| `POST /api/casino/act` | Make a move (`action`: bet, hit, fold, raise, …) |
+| `POST /api/casino/leave` | Stand up and cash out |
+
+### Wall routes
+
+| Route | Purpose |
+| --- | --- |
+| `POST /api/wall` | The canvas. Send `since` (ms) to get only the squares that changed |
+| `POST /api/wall/paint` | Buy, take over or recolour a batch of squares (`cells`, `color`) |
+
+## Play testing
+
+The Games tab is locked until a player is approved. The **Apply for play testing** button (top right) opens a short form
+(visit frequency, how long they've played, device, experience, hours, why). Admins (the 😎 / 🕶️ accounts) see the
+applications at the top of The Button tab and approve or deny them; a denied player can reapply, and an approved one can
+be revoked. Admins always have access. `/api/games/reward` also refuses unapproved players, so nobody can earn from the
+games without approval. Test: `DATABASE_URL=… npm run test:playtest`.
+
+## Games
+
+The **Games** tab embeds standalone games from `public/games/` (Dusk Duel, a 2D fighter; Dustline Tanks, a 3D
+tank arena, with three.js vendored there; Fret Rush, a rhythm game; and Among C, see below). They are free to play and can never cost clicks. A game reports wins and kills
+to the page with `postMessage`; the page forwards them to `/api/games/reward`, and the server pays a fixed amount per
+event (see `src/lib/games/rules.ts`), enforces a minimum gap per event type, and caps earnings at 10,000 clicks per hour per
+player, since a browser game can't be fully trusted. Rewards: Dusk Duel +50 per round won and **+1,000 per match won**
+(at most one match payout every 45 s, against bots or live players); Dustline Tanks +100 per tank destroyed; Fret Rush (`public/games/fret-rush.html`, a five-lane rhythm game) pays when you clear a song with 3+ stars: +200 easy, +400 medium, +600 hard, +1,000 expert, plus +800 for a five-star show (one payout per type every 50 s, so a song can't be farmed). **Score multipliers:** harder and faster play scores more points: ×1 easy, ×1.5 medium, ×2 hard, ×3 expert, times a speed factor of 0.75 (speed 1.0) up to 1.5 (speed 2.5), shown in the settings as "Score multiplier". The Wall of Fame server cap scales with it (`fretCap` in `src/lib/fame/rules.ts`, using the top speed); scores posted before this change were earned on the old scale. Tests: `npm run test:games` and `DATABASE_URL=… npm run test:games:db`.
+
+## The Casino
+
+Blackjack, Roulette, Left Center Right, Three Card Poker, Texas Hold'em and Five-Card Draw, played with clicks as
+chips. Tables are shared rooms (overflow rooms open when one fills); when a table is short of players it is padded with
+clearly labelled bots. Each room's game state is one `jsonb` row in `casino_rooms`, advanced lazily under a row lock, and
+every chip movement is a ledger applied atomically to `players.clicks`. Seats time out after 40 s without a heartbeat and
+are cashed out. Tables are created by `npm run db:push` or automatically on first use. Tests: `npm run test:casino` and
+`DATABASE_URL=… npm run test:casino:db`.
+
+## The Wall
+
+The **Canvas** tab is one 200×120 canvas (24,000 squares) shared by every player. Squares cost clicks,
+and the price depends on how many squares have been claimed across the whole site:
+`5 + floor(claimed / 10)` clicks, so the first squares are cheap and a nearly full wall is expensive.
+**Quiet-time discount:** when nobody buys or takes over a square, the price falls. Nothing happens for the first hour; after that it drops 10% for every further hour of quiet (never below 1 click), and any purchase or takeover puts it straight back to the full price (recolouring your own square doesn't count). The last purchase time lives in the one-row `wall_state` table; the server charges the discounted price and the Canvas tab recomputes it every 30 s. Tune it in `WALL` in `src/lib/wall/rules.ts` (`idleGraceMs`, `idleStepMs`, `idleFactor`, `minPrice`).
+Buying a square someone else owns costs the current price and pays them 80% (20% is burned); recolouring
+your own square costs 1. Select a block by dragging or with the brush sizes (up to 300 squares at a time) —
+a batch is all-or-nothing. State lives in one table, `pixel_wall`, created by `npm run db:push` or
+automatically the first time the wall is opened. Tests: `npm run test:wall` and
+`DATABASE_URL=… npm run test:wall:db`.
+
+## Run it locally
+
+```bash
+npm install
+cp .env.example .env          # point DATABASE_URL at your local Postgres
+npx drizzle-kit push          # create the `players` table
+npm run dev                   # http://localhost:3000
+```
+
+The leaderboard starts empty on purpose — every entry appears only when a real person signs up and clicks.
+
+---
+
+# 🚀 Publish on Netlify
+
+Netlify runs Next.js server components and route handlers as serverless functions, so the only
+extra thing you need is a **hosted Postgres database** (Netlify does not host databases).
+The steps below use [Neon](https://neon.tech) (free tier, perfect fit for serverless).
+
+## Step 1 — Create a hosted Postgres database
+
+1. Sign up at **https://neon.tech** and create a project (any region close to your users).
+2. On the project dashboard open **Connect** / **Connection string**.
+3. Copy the **Pooled connection** string (the host contains `-pooler`). It looks like:
+
+   ```
+   postgresql://neondb_owner:PASSWORD@ep-cool-name-12345-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require
+   ```
+
+   > Use the *pooled* string — serverless functions open many short-lived connections.
+
+*(Supabase, Railway, Render, Vercel Postgres or any other Postgres works too; just grab the
+connection string and make sure `sslmode=require` is present.)*
+
+## Step 2 — Create the table in that database
+
+From your project folder, push the Drizzle schema to the remote database:
+
+```bash
+DATABASE_URL="postgresql://…-pooler…/neondb?sslmode=require" npm run db:push:remote
+```
+
+Type `y` if it asks for confirmation. That's all the setup the database needs — there is no
+seed data, the leaderboard fills up as real people sign up.
+
+> **Important:** re-run this command every time you pull changes that touch `src/db/schema.ts`
+> (e.g. a new column like `password_hash`). If the live database falls behind the code, account
+> creation fails until the schema is synced. The app tries to self-heal small gaps automatically,
+> but an explicit push is the reliable fix.
+
+## Step 3 — Push the code to GitHub
+
+```bash
+git init
+git add .
+git commit -m "The Big Button"
+git branch -M main
+git remote add origin https://github.com/<you>/big-button.git
+git push -u origin main
+```
+
+`.gitignore` already excludes `.env`, so your database password stays out of the repo.
+
+## Step 4 — Create the Netlify site
+
+1. Go to **https://app.netlify.com** → **Add new site** → **Import an existing project**.
+2. Choose **GitHub** and authorise Netlify, then pick the `big-button` repository.
+3. Netlify detects Next.js and reads `netlify.toml`, so the build settings are already correct:
+   - **Build command:** `npm run build`
+   - **Publish directory:** `.next`
+   - **Next.js Runtime** plugin (`@netlify/plugin-nextjs`) is installed automatically
+4. Before the first deploy, click **Add environment variables** (or **Site configuration →
+   Environment variables** afterwards) and add:
+
+   | Key | Value |
+   | --- | --- |
+   | `DATABASE_URL` | your pooled Neon connection string from Step 1 |
+
+   Scope it to **All scopes / All deploy contexts** so both build and functions can read it.
+5. Click **Deploy site**. The first build takes ~1–2 minutes.
+
+## Step 5 — Verify
+
+- Open `https://<your-site>.netlify.app` → the button should render and the leaderboard should load (empty at first — nobody has signed up yet).
+- Check `https://<your-site>.netlify.app/api/health` → it must return `{"ok":true}`.
+  If it returns `500`, `DATABASE_URL` is missing/wrong or the table wasn't pushed (Step 2).
+- Create an account, click a few times, then log in from an incognito window with the same name + password: same score.
+
+## Step 6 — (Optional) custom domain
+
+**Site configuration → Domain management → Add a domain** and follow the DNS instructions.
+Netlify provisions HTTPS automatically.
+
+### Deploying from the CLI instead
+
+```bash
+npm i -g netlify-cli
+netlify login
+netlify init                       # link/create the site
+netlify env:set DATABASE_URL "postgresql://…-pooler…/neondb?sslmode=require"
+netlify deploy --build --prod
+```
+
+### Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| Build fails on `DATABASE_URL is required` | Add the env var in Netlify **before** deploying, then **Trigger deploy → Clear cache and deploy site**. |
+| Signup says the database is "behind the app" / "Could not create the account" | The production DB is missing newer columns (e.g. `password_hash`). Run `DATABASE_URL=<prod url> npm run db:push:remote`, then retry — the app also self-heals on the next attempt. |
+| Signup says "database is waking up" | Neon free tier sleeps after inactivity. It wakes on its own in a few seconds; the form retries once automatically. |
+| `/api/health` returns 500 | Wrong connection string, or the schema was never pushed. |
+| `relation "players" does not exist` | Run Step 2 against the *production* database. |
+| `too many connections` | Use Neon's **pooled** connection string (host contains `-pooler`). |
+| Env var change has no effect | Netlify only applies env changes on the next build — trigger a redeploy. |
+
+---
+
+# ☁️ Deploy to AWS Elastic Beanstalk
+
+Unlike Netlify, Elastic Beanstalk runs this as a normal long-lived Node.js server on an
+EC2 instance (`next build` once, then `next start` stays running) rather than as serverless
+functions — so a direct RDS Postgres connection works fine, no connection pooler required.
+
+The repo already includes everything EB's Node.js platform needs:
+
+| File | Purpose |
+| --- | --- |
+| `.ebextensions/npm.config` | Tells EB to run a full `npm install` (not `--production`), so build tools like TypeScript and Tailwind are present |
+| `.ebextensions/healthcheck.config` | Points the environment's health check at `/api/health` instead of just "something answered" |
+| `.platform/hooks/predeploy/01_build.sh` | Runs `npm run build` after install, before the app (re)starts — EB doesn't know this is a Next.js app otherwise |
+| `Procfile` | `web: npm start` — explicit start command |
+| `.ebignore` | Keeps `node_modules`, `.next`, and `.git` out of the uploaded bundle |
+
+## Step 1 — Create a Postgres database
+
+Any reachable Postgres works — an **RDS Postgres** instance in the same VPC is the natural
+choice on AWS, but a hosted one (Neon, Supabase, etc.) works too. Grab its connection string.
+
+## Step 2 — Create the table in that database
+
+```bash
+DATABASE_URL="postgresql://user:password@your-db-host:5432/app_db?sslmode=require" npm run db:push:remote
+```
+
+Type `y` if it asks for confirmation. (The app also self-heals missing tables/columns on its
+own at runtime, so this step is a nice-to-have rather than strictly required — but it's the
+fastest way to get a brand-new database ready before the first real request hits it.)
+
+## Step 3 — Create the Elastic Beanstalk application
+
+Using the **EB CLI** (`pip install awsebcli` or `brew install awsebcli`):
+
+```bash
+eb init                      # pick a region, create/select an application, choose the Node.js platform
+eb create big-button-prod    # creates the environment + EC2 instance(s)
+```
+
+When `eb init` asks for a platform, choose **Node.js** (Amazon Linux 2023). When `eb create`
+asks about a load balancer type, the default (Application Load Balancer) is fine.
+
+## Step 4 — Set environment variables
+
+```bash
+eb setenv DATABASE_URL="postgresql://user:password@your-db-host:5432/app_db?sslmode=require"
+```
+
+`NPM_USE_PRODUCTION=false` is already set for you via `.ebextensions/npm.config`, so you don't
+need to set it again — but if you ever override environment properties in the EB console,
+make sure that one stays `false`, or the build step will fail with missing `tailwindcss`/`typescript`.
+
+## Step 5 — Deploy
+
+```bash
+eb deploy
+```
+
+This zips the repo (minus what's in `.ebignore`), uploads it, runs `npm install`, runs the
+`predeploy` hook (`next build`), then starts the app with `npm start`. The first deploy takes
+a few minutes while dependencies install and the app builds.
+
+## Step 6 — Verify
+
+```bash
+eb open
+```
+
+- The button should render and the leaderboard should load (empty at first).
+- Check `<your-environment-url>/api/health` → it must return `{"ok":true}`. If it doesn't, the
+  environment's health will also show red in `eb status` / the EB console.
+- Create an account, click a few times, then log in from an incognito window with the same
+  name + password: same score.
+
+### Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| Deploy fails with `tailwindcss`/`typescript` not found during build | `NPM_USE_PRODUCTION` got overridden to `true` somewhere — check **Configuration → Software** in the EB console and set it back to `false`. |
+| Health check shows red / `/api/health` returns 500 | `DATABASE_URL` is missing or unreachable — check `eb setenv` was run, and that the EC2 instance's security group can reach the database's (e.g. RDS's) security group on port 5432. |
+| Deploy succeeds but the site 502s | Check `eb logs` — if `next start` crashed, it's almost always a missing/incorrect `DATABASE_URL`. |
+| `relation "players" does not exist` | Run Step 2 against the production database, or just wait — the app self-heals the schema on its first request. |
+| Env var change has no effect | `eb setenv` triggers a new deploy automatically; if you edited it in the console instead, click **Apply**. |
+
+## Canvas click bonus
+
+Every wall square you own makes each of your clicks worth **0.001 more** (click value = 1 + 0.001 × squares owned; 250 squares = ×1.25). The server applies it in `/api/clicks` using exact integer maths in thousandths, and the fractional remainder is carried in `players.click_frac` so nothing is lost. The anti-cheat rate limit still counts raw clicks, not the bonus. Tests: `npm run test:wall`, `npm run test:wall:db`.
+
+## Game music
+
+Each game has its own looping background song from `public/games/music/` (128 kbps): Dusk Duel plays "Pixel Adventure" and Dustline Tanks plays "Coin Collectors". Fret Rush plays its own songs, so it gets no extra background music. The song starts when you open the game and stops when you go back to the game list.
+
+## No ads
+
+All ads are gone: the Adsterra banners, the "Support us" sponsor link and the watch-an-ad ×2 boost were removed. The `boost_until` / `boost_pending_at` columns still exist in the schema (harmless, unused) so older databases keep working.
+
+`public/sw.js` is a **service-worker kill switch**. An ad network's service worker (the `3nbf4.com` one) can stay installed in visitors' browsers after the ads are removed and keep opening pop-ups. Browsers re-check a registered worker's URL, so serving this file at `/sw.js` makes any such worker unregister itself, clear its caches and reload the tab. Don't put your own copy of the ad `sw.js` in `public/`, and leave this one in place for a few weeks.
+
+## Keeping idle tabs quiet
+
+Every panel that polls (leaderboard, inbox, messages and polls, clubs, lottery, wall, casino tables, play-test status, worldwide graph) goes through `createPollGate()` in `src/lib/pollGate.ts`: a hidden tab does not poll at all, and a tab nobody has touched for 90 seconds polls only every sixth time. This is what keeps a pile of forgotten open tabs from hammering the server and the database.
+
+## Among C (playable solo or online)
+
+Among C is an Among Us clone written in freestanding C and compiled to WebAssembly. The source is `games-src/among-c/among.c`; rebuild with `games-src/among-c/build.sh` (needs clang with the wasm32 target and `wasm-ld`). The module is `public/games/among-c/among.wasm`, the page is `public/games/among-c.html`.
+
+- **Solo:** you plus bots, exactly like the original.
+- **Online (up to 6 people, bots fill the other crewmates):** press *Host an online game*; friends see it under *Open online games* and press *Join*; the host presses *Start*. It uses the same HTTP presence relay as Dusk Duel (`/api/room/sync`), so it works through proxies and on Netlify / Elastic Beanstalk with nothing extra.
+- **How it stays in sync:** the game is deterministic and runs in fixed 1/60 s steps. Players don't send positions, only inputs (held keys, "kill", "vote", chat lines), each stamped with the tick it takes effect at (now + a small delay, about a third of a second, which grows automatically on slow connections). A tick only runs once everybody's inputs for it have arrived (`public/games/among-c/net.js`). A hash of the game state is compared every second; if two machines ever disagree the match is ended instead of showing different games. Things that only matter on one screen (the task minigames, chat typing, the map, the "you were killed" splash) never touch the shared simulation.
+- **Disconnects:** if someone stops responding for 4 seconds the lowest-numbered player still connected announces the tick at which that crewmate becomes a bot; everyone applies it at the same tick and play continues.
+- **Server load:** about 8 requests per second per player *while a match is running* (each request is 3 small queries); the lobby polls once every 1.5 s and pauses itself after 2 minutes of no input or a hidden tab.
+- **Rewards** (server-validated like every game, 10,000 clicks per hour cap): all five of your tasks done = 300, your side wins = 800, an online match played to the end = 400, each with a 45-60 s minimum gap.
+- Tests: `npm run test:amongc` (several simulated machines with lag, jitter and packet loss, plus a dropout, must stay bit-identical) and `npm run test:games` (rewards).
+
+## Wall of Fame (top-three click boost)
+
+The **Wall of Fame** tab (everyone can see it, even logged out) has two boards of ten:
+
+- **Fret Rush high scores:** each player's best single song score (song, difficulty and stars are shown). Finishing a song in the Games tab reports the score (`bb-score` message → `POST /api/fame/fret`). The server refuses unknown songs and any score above what a perfect run could reach (`src/lib/fame/caps.ts`, generated from the real charts), ignores reports less than 40 s apart, and a worse run never replaces your best. It still comes from the browser, so an admin can remove a cheater with the ✕ next to their name (`POST /api/admin/fame`); that also takes them out of the boost.
+- **Casino big winners:** lifetime *net* casino winnings (winnings minus losses, `players.casino_net`, updated in the same transaction as every casino payout in `applyLedger`). Only net winners are listed. It starts counting from the day this update is deployed, so everybody begins at 0. Poker and other player-vs-player games count too, so two accounts feeding each other would show up; the admin remove button is the answer to that.
+
+**The boost:** top three of each board get extra clicks on *every* click: **1st +3, 2nd +2, 3rd +1** (so 1st makes each click worth 4, plus the 0.001-per-square wall bonus). A player on both boards gets the bigger of their two, not the sum. The boosts live in the `fame_boost` table, which `/api/clicks` reads per click (one primary-key lookup), and the server rebuilds it whenever a new Fret Rush best is posted, when someone opens the Wall of Fame (at most every 15 s) and from the leaderboard poll (at most every 60 s), so a spot that changes hands moves the boost within about a minute. The click-value stat on the main page includes it. Tests: `DATABASE_URL=… npm run test:fame`, plus an extra check in `npm run test:casino:db` that `casino_net` matches balances exactly.
+
+## The Debt Lottery (negative lottery) and click debt
+
+In the Lottery tab, under the normal lottery. **Take 100 clicks per ticket** (they arrive instantly) and you go in the hat. You can take **several tickets**, up to 100 per press and as many presses as you like (`MAX_TAKE`); every ticket is one entry, so more tickets means a higher chance of being the one who pays (the tab shows your odds and asks you to confirm the stake). At the same weekly draw as the lottery (Sundays, 20:00 UTC; runs lazily like the lottery) **one ticket is picked at random and its owner pays back 100 for every ticket anybody took**: with 30 tickets in the hat that's 3,000 clicks. Odds are weighted by tickets (`pickWinner`). Whatever the unlucky player can't cover puts them into **click debt**: their balance goes *below zero* (`players.clicks` is allowed to be negative; nothing else was changed to allow it). They get a message from "Debt Collector", a 🤡 "in click debt" tag on the leaderboard and a red banner on the main page.
+
+- While you're in debt everything you click, win or earn counts against it first, and every spend path (casino, wall, lottery tickets, sending clicks, taking more) already refuses a balance that is too small, so nothing can be spent until you're back at 0.
+- **Community service:** the Lottery tab shows the Debt Collector with one chore: type "I am sorry Big Button" three times. It forgives **500** clicks of debt, at most one every 20 seconds, never past zero, and only for players in debt. Tune it in `src/lib/debt/rules.ts` (`CHORES`, `CHORE_GAP_MS`, `TAKE_AMOUNT`). The apology is checked by the browser, so it is a trickle (max ~1,500 clicks a minute of debt relief, and only while in debt), and it can't push you above zero.
+- Fair on average: each ticket is +100 now and, in a draw, you pay 100 per ticket in the hat with probability (your tickets ÷ all tickets), so what you take is what you expect to pay back, but with big variance. Many tickets just scales both the gain and the risk. Brand-new accounts (under a day old) can't take, and a player in debt can't take more. Takes are stored in `debt_takes` with a `qty` column (the old one-per-draw unique index is dropped by the self-healing schema).
+- Code: `src/lib/debt/` (rules + service), `/api/debt`, `/api/debt/take`, `/api/debt/chore`, `src/components/DebtLottery.tsx`. Tests: `DATABASE_URL=… npm run test:debt`.
+
+## No limits on sending or gambling
+
+Sending clicks has no maximum or daily cap, and casino bets have no maximum: blackjack, roulette and three-card tables accept any bet the player can cover (minimum ante 5) and poker accepts any buy-in from 200 up. The constants are `NO_LIMIT` in `src/lib/casino/limits.ts` (the UI shows "no max"). Because balances can now grow past 2 billion, `players.clicks` is a 64-bit `bigint` (migrated in place by `src/db/ensure.ts`); raw SQL returns bigint as a string, so code reads it with `Number()`.
+
+## Casino bot trash talk
+
+Bots at a table talk to you (`src/lib/casino/banter.ts`). After every tick the server compares the table's spectator view with what it saw last: when a new round starts a bot may greet a player, and when a round ends a bot taunts a player who lost or grumbles at one who won, using their name. Lines (generic plus a few per game) are stored in the room state with a short "typing" delay and shown in a "Table talk" box under each table. Test: `npm run test:casino`.
+
+## Public pot & weekly lottery
+
+- **The pot:** every click the casino wins (stakes that disappear, poker rake, and chips lost to bots) is added to a public pot, and every click the casino pays out beyond its stakes comes back out of it, so the pot tracks the casino's net profit and never goes below zero. This happens in one place, `applyLedger` in `src/lib/casino/service.ts`, so every casino game feeds it.
+- **Tickets:** 100 clicks each (`TICKET_PRICE`), up to 50 per purchase, for the next draw. The ticket money goes into the pot too, so the pot is filled by casino losses plus ticket sales.
+- **The draw:** every Sunday at 20:00 UTC (`src/lib/lottery/rules.ts`). One ticket is picked at random and its owner wins the whole pot. There is no cron job: the draw runs lazily the next time anybody opens the Lottery tab or the leaderboard polls (within 30 s), and tickets bought for the following week stay in the pot for that draw.
+- **Winners:** the Lottery tab shows the pot, a countdown and the last 10 winners (name, prize, tickets, players) to everyone, even logged-out visitors; the winner also gets a congratulations banner. `GET /api/lottery` is public; `POST /api/lottery/buy` needs your player id and secret.
+- Tests: `DATABASE_URL=… npm run test:lottery` and `npm run test:casino:db` (checks that players' clicks plus the pot stay constant across casino play).
+
+## Sending clicks
+
+Logged-in players can gift clicks: a **Send clicks** button in the header, or the 🎁 button on any leaderboard row. The recipient is found by exact name (any capitalisation). The only rules are a minimum of 10 per gift (`src/lib/transfers/rules.ts`), you can't send more than you have, and no sending to yourself. There is no maximum per gift and no daily cap, so alt-account funnelling is possible; watch `click_transfers` if that becomes a problem. The move is one database transaction (both rows locked in a fixed order, so nobody can double-spend or deadlock), it is logged in `click_transfers`, and the receiver gets a 🎁 message in their inbox with an optional note. Routes: `POST /api/transfers/send` and `/api/transfers/history`. Test: `DATABASE_URL=… npm run test:transfers`.
+
+## Online Dusk Duel (works through proxies)
+
+Dusk Duel's online matchmaking was written for Claude's artifact viewer and used its built-in `window.claude.use('room')` service, which doesn't exist on your site. `public/games/room-shim.js` provides the same small API (`peers`, `presence`, `onPeers`, `join`, `leave`) on top of **plain same-origin HTTP**, so it works wherever the site loads: through web proxies (no WebRTC or WebSockets are used), on Netlify and on Elastic Beanstalk, with no extra hosting.
+
+- Server: `POST /api/room/sync` (`src/lib/room/service.ts`) keeps one row of presence per player in an unlogged `room_peers` table. Each call merges your changes and returns everyone else's. Rooms hold at most 8 players, presence is capped at 3 KB, and stale players (a few seconds without syncing) drop out; closing the tab tells the server immediately.
+- Client: lobby rooms sync about once a second, match rooms ten times a second, so the opponent's moves arrive roughly 100–200 ms late. The game already smooths remote movement.
+- Matches still pay out through the normal reward checks (per-event gaps and an hourly cap).
+- Test: `DATABASE_URL=… npm run test:room`.
+
+
+## Play testers can message the admins
+
+Approved play testers get a "Message the admins" box in the **Messages** tab (max 500 characters, 5 messages per hour;
+`POST /api/messages/to-admins`, refused with 403 for anyone not approved). Admins see them at the top of the same tab as
+"Play tester messages" (`POST /api/admin/inbox`), can reply (sent as a normal admin message to the player's inbox) or mark
+one done. Stored in the self-healing `admin_inbox` table. Test: `DATABASE_URL=… npm run test:support`.
+
+The Send clicks window no longer steals focus while you type (it used to re-focus itself whenever the page re-rendered).

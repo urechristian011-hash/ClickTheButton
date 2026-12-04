@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 12% -10%, rgba(99, 102, 241, 0.35), transparent 60%),
+    radial-gradient(900px 500px at 90% 0%, rgba(236, 72, 153, 0.28), transparent 55%),
+    radial-gradient(900px 700px at 50% 110%, rgba(34, 211, 238, 0.22), transparent 60%),
+    #05061a;
+  background-attachment: fixed;
+}
+
+/* soft moving glow behind the button */
+@keyframes auraPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.9;
+  }
+}
+
+.aura {
+  animation: auraPulse 3.2s ease-in-out infinite;
+}
+
+@keyframes ringOut {
+  from {
+    transform: scale(0.86);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+.ring-out {
+  animation: ringOut 700ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes floatUp {
+  0% {
+    transform: translate(-50%, 0) scale(0.7);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -140px) scale(1.25);
+    opacity: 0;
+  }
+}
+
+.float-up {
+  animation: floatUp 900ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes popIn {
+  0% {
+    transform: scale(0.85);
+  }
+  60% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.pop-in {
+  animation: popIn 260ms ease-out;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -180% 0;
+  }
+  100% {
+    background-position: 180% 0;
+  }
+}
+
+.shimmer-text {
+  background: linear-gradient(
+    100deg,
+    #fff 20%,
+    #a5b4fc 35%,
+    #f0abfc 50%,
+    #fff 65%
+  );
+  background-size: 220% 100%;
+  animation: shimmer 6s linear infinite;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura,
+  .shimmer-text,
+  .ring-out,
+  .float-up,
+  .pop-in {
+    animation: none !important;
+  }
+}

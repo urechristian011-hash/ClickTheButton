@@ -1,0 +1,53 @@
+{
+  "name": "nextjs-postgresql-template",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "db:push": "drizzle-kit push",
+    "db:push:remote": "drizzle-kit push --config drizzle.config.remote.ts",
+    "test:wall": "tsx tests/wall/rules.test.ts",
+    "test:wall:db": "tsx tests/wall/service.db.test.ts && tsx tests/wall/clickbonus.db.test.ts",
+    "test:casino": "tsx tests/casino/cards.test.ts && tsx tests/casino/bj.test.ts && tsx tests/casino/roulette.test.ts && tsx tests/casino/tc-lcr.test.ts && tsx tests/casino/poker.test.ts && tsx tests/casino/banter.test.ts",
+    "test:casino:db": "tsx tests/casino/service.db.test.ts",
+    "test:games": "tsx tests/games/rewards.test.ts",
+    "test:games:db": "tsx tests/games/rewards.db.test.ts",
+    "test:playtest": "tsx tests/playtest/playtest.db.test.ts",
+    "test:lottery": "tsx tests/lottery/lottery.db.test.ts",
+    "test:transfers": "tsx tests/transfers/transfers.db.test.ts",
+    "test:room": "tsx tests/room/room.db.test.ts",
+    "test:fame": "tsx tests/fame/fame.db.test.ts",
+    "test:debt": "tsx tests/debt/debt.db.test.ts",
+    "test:amongc": "tsx tests/amongc/lockstep.test.ts",
+    "test:support": "tsx tests/playtest/support.db.test.ts"
+  },
+  "dependencies": {
+    "dotenv": "17.3.1",
+    "drizzle-orm": "0.45.2",
+    "lucide-react": "^1.34.0",
+    "next": "16.2.6",
+    "pg": "8.20.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.1.17",
+    "@types/node": "22.19.15",
+    "@types/pg": "8.18.0",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "drizzle-kit": "0.31.10",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.2.6",
+    "postcss": "8.5.8",
+    "tailwindcss": "4.1.17",
+    "tsx": "^4.23.0",
+    "typescript": "5.9.3"
+  }
+}

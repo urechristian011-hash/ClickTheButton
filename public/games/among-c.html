@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Among C</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #05060d; color: #dbe3f4; font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: hidden; }
+  #app { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px; }
+  #stage { position: relative; width: min(100%, calc((100vh - 44px) * 16 / 9)); aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px #243049, 0 10px 40px rgba(120, 20, 20, .25); }
+  canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; outline: none; cursor: crosshair; }
+  #bar { width: min(100%, calc((100vh - 44px) * 16 / 9)); display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: #8a97b4; min-height: 26px; align-items: center; flex-wrap: wrap; }
+  #bar b { color: #dbe3f4; }
+  .chip { display: inline-block; padding: 1px 7px; border-radius: 999px; margin-right: 4px; font-weight: 700; color: #111; }
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4, 6, 14, .88); padding: 12px; overflow: auto; }
+  .overlay[hidden] { display: none; }
+  .card { width: min(560px, 100%); background: #0c1222; border: 1px solid #243049; border-radius: 14px; padding: 16px 18px; }
+  h1 { margin: 0 0 2px; font-size: 22px; letter-spacing: .12em; } h1 .r { color: #ef4444; } h1 .c { color: #7dd3fc; }
+  p { margin: 6px 0; } .dim { color: #8a97b4; font-size: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  button { font: inherit; font-weight: 700; color: #dbe3f4; background: #16213a; border: 1px solid #2e3f66; border-radius: 9px; padding: 8px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #7dd3fc; color: #fff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.go { background: #b91c1c; border-color: #ef4444; color: #fff; }
+  button.sel { border-color: #7dd3fc; background: #12304a; }
+  input { font: inherit; color: #fff; background: #060a14; border: 1px solid #2e3f66; border-radius: 9px; padding: 8px 10px; min-width: 0; }
+  ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  li { display: flex; align-items: center; gap: 10px; background: #0a0f1d; border: 1px solid #1c2840; border-radius: 9px; padding: 6px 10px; }
+  li span.grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .err { color: #fca5a5; }
+  #wait { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: rgba(5, 8, 16, .85); border: 1px solid #854d0e; color: #fde68a; padding: 4px 12px; border-radius: 999px; font-size: 12px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="cv" width="640" height="360" tabindex="0"></canvas>
+    <div id="wait" hidden>waiting for another player's connection…</div>
+
+    <div class="overlay" id="menu">
+      <div class="card">
+        <h1><span class="r">AMONG</span> <span class="c">C</span></h1>
+        <p class="dim">An Among Us clone written in freestanding C, running as WebAssembly. Solo games fill the ship with bots; online games put up to six real people in one match (bots take the rest).</p>
+        <div class="row">
+          <input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" style="flex:1">
+          <span class="dim">Impostors</span>
+          <button id="imp1" class="sel" type="button">1</button><button id="imp2" type="button">2</button>
+        </div>
+        <div class="row">
+          <button id="solo" class="go" type="button">Play solo vs bots</button>
+          <button id="host" type="button">Host an online game</button>
+        </div>
+        <p class="dim" style="margin-top:12px">Open online games</p>
+        <ul id="games"><li><span class="grow dim">Looking for games…</span></li></ul>
+        <p id="menuNote" class="dim"></p>
+      </div>
+    </div>
+
+    <div class="overlay" id="room" hidden>
+      <div class="card">
+        <h1><span class="r">AMONG</span> <span class="c">C</span> <span class="dim" style="letter-spacing:0">online room</span></h1>
+        <p id="roomInfo" class="dim"></p>
+        <ul id="roster"></ul>
+        <div class="row">
+          <button id="start" class="go" type="button">Start the game</button>
+          <button id="leaveRoom" type="button">Leave</button>
+        </div>
+        <p class="dim">Controls are a little delayed online (about a third of a second) so everyone sees exactly the same game. Missing players are replaced by bots.</p>
+        <p id="roomNote" class="err"></p>
+      </div>
+    </div>
+
+    <div class="overlay" id="end" hidden>
+      <div class="card">
+        <h1 id="endTitle"></h1>
+        <p id="endText" class="dim"></p>
+        <div class="row"><button id="again" class="go" type="button">Back to the menu</button></div>
+      </div>
+    </div>
+  </div>
+  <div id="bar"><span id="who">WASD move · E use / task · R report · Q kill · V vent · L lights · M map · chat in meetings</span><span id="net"></span></div>
+</div>
+
+<script src="/games/room-shim.js"></script>
+<script src="/games/among-c/net.js"></script>
+<script>
+(() => {
+'use strict';
+function bbReward(event) { try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'bb-reward', game: 'among-c', event: event }, '*'); } catch (e) {} }
+
+const COLORS = ['RED', 'BLUE', 'GREEN', 'PINK', 'ORANGE', 'YELLOW', 'BLACK', 'WHITE'];
+const HEX = ['#ef4444', '#3b82f6', '#22c55e', '#f472b6', '#fb923c', '#facc15', '#475569', '#e2e8f0'];
+const KEYMAP = { KeyW: 1, ArrowUp: 1, KeyS: 2, ArrowDown: 2, KeyA: 4, ArrowLeft: 4, KeyD: 8, ArrowRight: 8, KeyE: 16 };
+const MAX_HUMANS = 6;
+const $ = (id) => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+let wasmBytes = null;
+let X = null, img = null;               // current wasm instance + framebuffer view
+let mode = 'menu';                      // menu | room | solo | online | over
+let ls = null, room = null, lobby = null, myPeer = null;
+let slotOf = {}, myName = '', numImp = 1, mySlot = 0, humanCount = 1, isHost = false, matchId = '';
+let keysHeld = 0, lastFrame = 0, acc = 0, lastPresence = 0;
+let rewarded = { tasks: false, over: false };
+let lastInput = Date.now(), lobbyTimer = 0, lobbyPaused = false;
+
+try { myName = localStorage.getItem('bb-among-name') || ''; } catch (e) {}
+if (!myName) myName = 'Player' + Math.floor(100 + Math.random() * 900);
+$('name').value = myName;
+function readName() {
+  const n = ($('name').value || '').replace(/[^\w \-.!]/g, '').trim().slice(0, 14) || myName;
+  myName = n;
+  try { localStorage.setItem('bb-among-name', n); } catch (e) {}
+  return n;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function show(id, on) { $(id).hidden = !on; }
+function setNote(id, t) { $(id).textContent = t || ''; }
+
+// ---------------------------------------------------------------- wasm
+async function loadWasm() {
+  if (!wasmBytes) {
+    const res = await fetch('/games/among-c/among.wasm');
+    if (!res.ok) throw new Error('could not load the game (' + res.status + ')');
+    wasmBytes = await res.arrayBuffer();
+  }
+}
+async function freshSim() {
+  await loadWasm();
+  const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+  X = instance.exports;
+  X.init((Math.random() * 4294967295) >>> 0);
+  X.seed_local((Math.random() * 4294967295) >>> 0);
+  X.set_keys(0); keysHeld = 0;
+  img = new ImageData(new Uint8ClampedArray(X.memory.buffer, X.fb_ptr(), X.fb_w() * X.fb_h() * 4), X.fb_w(), X.fb_h());
+}
+function applyText(slot, type, arg, txt) {
+  const buf = X.ev_buf();
+  const mem = new Uint8Array(X.memory.buffer, buf, 64);
+  mem.fill(0);
+  const bytes = new TextEncoder().encode(String(txt || '').slice(0, 40));
+  mem.set(bytes.subarray(0, 44));
+  X.apply_event(slot, type, arg, buf);
+}
+function drainEvents() {
+  const n = X.out_count();
+  for (let i = 0; i < n; i++) {
+    const t = X.out_type(i), a = X.out_arg(i);
+    let s = '';
+    if (t === 3) {
+      const p = X.out_txt(i), m = new Uint8Array(X.memory.buffer, p, 44);
+      let e = 0; while (e < 44 && m[e]) e++;
+      s = new TextDecoder().decode(m.subarray(0, e));
+    }
+    ls.queueEvent(t, a, s);
+  }
+  if (n) X.out_clear();
+}
+
+// ---------------------------------------------------------------- input
+window.addEventListener('keydown', (b) => {
+  lastInput = Date.now();
+  if (mode !== 'solo' && mode !== 'online') return;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(b.code)) b.preventDefault();
+  if (KEYMAP[b.code]) { keysHeld |= KEYMAP[b.code]; X.set_keys(keysHeld); }
+  if (b.repeat) return;
+  let c = 0;
+  if (b.key === 'Enter') c = 13; else if (b.key === 'Escape') c = 27; else if (b.key === 'Tab') c = 9;
+  else if (b.key === ' ') c = 32; else if (b.key === 'Backspace') c = 8;
+  else if (b.key.length === 1 && !b.ctrlKey && !b.metaKey) c = b.key.toUpperCase().charCodeAt(0);
+  if (c) X.key_press(c);
+});
+window.addEventListener('keyup', (b) => { if (KEYMAP[b.code] && X) { keysHeld &= ~KEYMAP[b.code]; X.set_keys(keysHeld); } });
+window.addEventListener('blur', () => { keysHeld = 0; if (X) X.set_keys(0); });
+['pointerdown', 'pointermove', 'keydown'].forEach((e) => window.addEventListener(e, () => { lastInput = Date.now(); }, { passive: true }));
+function mpos(b) {
+  const r = cv.getBoundingClientRect();
+  X.mouse_move(Math.floor((b.clientX - r.left) / r.width * X.fb_w()), Math.floor((b.clientY - r.top) / r.height * X.fb_h()));
+}
+cv.addEventListener('pointermove', (b) => { if (X && (mode === 'solo' || mode === 'online')) mpos(b); });
+cv.addEventListener('pointerdown', (b) => { if (X && (mode === 'solo' || mode === 'online')) { mpos(b); cv.setPointerCapture(b.pointerId); X.mouse_button(1); cv.focus(); } });
+cv.addEventListener('pointerup', (b) => { if (X && (mode === 'solo' || mode === 'online')) { mpos(b); X.mouse_button(0); } });
+
+// ---------------------------------------------------------------- menu / lobby
+function setImp(n) { numImp = n; $('imp1').classList.toggle('sel', n === 1); $('imp2').classList.toggle('sel', n === 2); }
+$('imp1').onclick = () => setImp(1);
+$('imp2').onclick = () => setImp(2);
+
+async function openLobby() {
+  if (lobby || !window.claude || !window.claude.joinRoom) return;
+  lobbyPaused = false;
+  try {
+    lobby = await window.claude.joinRoom('among-c-lobby', { ttl: 10, every: 1500, minGap: 300 });
+    myPeer = lobby.peers()[0].peer;
+    lobby.onPeers(renderGames, () => { lobby = null; setNote('menuNote', 'Lost the connection to the lobby.'); });
+    renderGames();
+  } catch (e) { lobby = null; setNote('menuNote', 'Online games are unavailable right now — solo still works.'); $('games').innerHTML = '<li><span class="grow dim">No connection.</span></li>'; }
+  clearInterval(lobbyTimer);
+  // stop polling when nobody is touching the page, so an idle tab costs the server nothing
+  lobbyTimer = setInterval(() => {
+    if (mode !== 'menu') return;
+    if (document.hidden || Date.now() - lastInput > 120000) {
+      closeLobby();
+      lobbyPaused = true;
+      $('games').innerHTML = '<li><span class="grow dim">Paused while idle — click anywhere to look for games again.</span></li>';
+    }
+  }, 5000);
+}
+function closeLobby() { clearInterval(lobbyTimer); if (lobby) { try { lobby.leave(); } catch (e) {} lobby = null; } }
+document.addEventListener('pointerdown', () => { if (mode === 'menu' && lobbyPaused) void openLobby(); });
+
+function renderGames() {
+  if (!lobby || mode !== 'menu') return;
+  const list = lobby.peers().filter((p) => !p.sameTab && p.presence && p.presence.g && p.presence.s === 'open');
+  const ul = $('games');
+  if (!list.length) { ul.innerHTML = '<li><span class="grow dim">No open games right now — host one and send a friend to this page.</span></li>'; return; }
+  ul.innerHTML = '';
+  list.slice(0, 8).forEach((p) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="grow"><b>' + esc(p.presence.n || 'Someone') + '</b>\'s game · ' + (p.presence.c | 0) + '/' + MAX_HUMANS + ' players · ' + (p.presence.i | 0) + ' impostor' + ((p.presence.i | 0) === 1 ? '' : 's') + '</span>';
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Join';
+    b.disabled = (p.presence.c | 0) >= MAX_HUMANS;
+    b.onclick = () => joinMatch(String(p.presence.g));
+    li.appendChild(b); ul.appendChild(li);
+  });
+}
+
+// ---------------------------------------------------------------- room (before the match)
+async function enterRoom(id, host) {
+  readName();
+  matchId = id; isHost = host;
+  setNote('menuNote', '');
+  try {
+    room = await window.claude.joinRoom('among-c-m-' + id, { ttl: 5, every: 120, minGap: 80 });
+  } catch (e) {
+    setNote('menuNote', 'Could not open that room — ' + (e && e.message ? e.message : 'try again') + '.');
+    return;
+  }
+  myPeer = room.peers()[0].peer;
+  mode = 'room';
+  show('menu', false); show('room', true);
+  setNote('roomNote', '');
+  room.presence({ n: myName, ok: 1 });
+  if (host) {
+    $('start').hidden = false;
+    $('roomInfo').textContent = 'You are hosting. Tell your friends to open Among C in The Big Button and press Join on your game (up to ' + MAX_HUMANS + ' players).';
+    publishLobby();
+  } else {
+    $('start').hidden = true;
+    $('roomInfo').textContent = 'Waiting for the host to start the game…';
+  }
+  room.onPeers(onRoomPeers, () => { setNote('roomNote', 'Lost the connection.'); });
+  onRoomPeers();
+}
+function roomPlayers() {
+  const out = [{ peer: myPeer, name: myName, me: true }];
+  room.peers().forEach((p) => { if (!p.sameTab && p.presence && p.presence.ok) out.push({ peer: p.peer, name: String(p.presence.n || 'Player').slice(0, 14), me: false }); });
+  return out.sort((a, b) => (a.peer < b.peer ? -1 : 1)).slice(0, MAX_HUMANS);
+}
+function publishLobby() {
+  if (!lobby || !isHost || !room) return;
+  lobby.presence({ n: myName, g: matchId, c: roomPlayers().length, i: numImp, s: mode === 'room' ? 'open' : 'play' });
+}
+function onRoomPeers() {
+  if (!room) return;
+  if (mode === 'room') {
+    const players = roomPlayers();
+    const ul = $('roster'); ul.innerHTML = '';
+    players.forEach((p) => { const li = document.createElement('li'); li.innerHTML = '<span class="grow"><b>' + esc(p.name) + '</b>' + (p.me ? ' (you)' : '') + '</span>'; ul.appendChild(li); });
+    $('start').disabled = !isHost;
+    if (isHost) publishLobby();
+    // the host's presence carries the start signal
+    if (!isHost) {
+      for (const p of room.peers()) {
+        if (p.sameTab || !p.presence || !p.presence.go) continue;
+        const go = p.presence.go;
+        if (go.slots && Object.prototype.hasOwnProperty.call(go.slots, myPeer)) { void beginOnline(go); return; }
+        setNote('roomNote', 'That game has already started.');
+        return;
+      }
+    }
+  } else if (mode === 'online' && ls) {
+    pushPeersToLockstep();
+  }
+}
+$('start').onclick = () => {
+  if (!isHost || !room) return;
+  const players = roomPlayers();
+  const slots = {};
+  players.forEach((p, i) => { slots[p.peer] = i; });
+  const go = { seed: ((Math.random() * 4294967295) >>> 0) || 1, imp: numImp, slots, names: players.map((p) => p.name) };
+  room.presence({ go });
+  void beginOnline(go);
+};
+$('leaveRoom').onclick = () => { leaveEverything(); };
+
+async function joinMatch(id) { await enterRoom(id, false); }
+$('host').onclick = async () => {
+  if (!window.claude || !window.claude.joinRoom) { setNote('menuNote', 'Online play is not available here.'); return; }
+  readName();
+  if (!lobby) await openLobby();
+  const id = Math.random().toString(36).slice(2, 8);
+  await enterRoom(id, true);
+};
+$('solo').onclick = () => { readName(); void beginSolo(); };
+$('again').onclick = () => { leaveEverything(); };
+
+function leaveEverything() {
+  if (room) {
+    // tell the others I'm going (so they don't wait on me), then drop the row a moment later
+    const r = room; room = null;
+    try { const o = ls ? ls.outgoing() : {}; o.lv = 1; r.presence(o); setTimeout(() => { try { r.leave(); } catch (e) {} }, 700); } catch (e) {}
+  }
+  if (lobby && isHost) { try { lobby.presence({ g: 0, s: 'closed' }); } catch (e) {} }
+  ls = null; X = null; mode = 'menu'; isHost = false; slotOf = {}; starting = false;
+  show('room', false); show('end', false); show('menu', true);
+  $('who').textContent = 'WASD move · E use / task · R report · Q kill · V vent · L lights · M map · chat in meetings';
+  $('net').textContent = '';
+  lastInput = Date.now();
+  void openLobby();
+}
+
+// ---------------------------------------------------------------- starting a match
+function whoBar() {
+  const names = (window.__names || []);
+  let h = '<b>You are</b> <span class="chip" style="background:' + HEX[mySlot] + '">' + COLORS[mySlot] + '</span>';
+  if (mode === 'online') {
+    h += ' &nbsp; ';
+    names.forEach((n, i) => { h += '<span class="chip" style="background:' + HEX[i] + '">' + esc(n) + '</span>'; });
+  } else h += ' vs bots';
+  $('who').innerHTML = h;
+}
+async function beginSolo() {
+  closeLobby();
+  await freshSim();
+  mySlot = 0; humanCount = 1; window.__names = [myName];
+  X.net_start(((Math.random() * 4294967295) >>> 0) || 1, 1, numImp, 0);
+  ls = new AmongNet.Lockstep({ sim: X, slot: 0, humans: [0], delay: 0, localKeys: () => X.local_keys(), applyText });
+  startRun('solo');
+}
+let starting = false;
+async function beginOnline(go) {
+  if (mode === 'online' || starting) return;
+  starting = true;
+  closeLobby();
+  const entries = Object.keys(go.slots).map((p) => [p, go.slots[p]]);
+  slotOf = {};
+  entries.forEach(([p, s]) => { slotOf[p] = s; });
+  mySlot = slotOf[myPeer];
+  const humans = entries.map((e) => e[1]).sort((a, b) => a - b);
+  humanCount = humans.length;
+  window.__names = go.names || [];
+  await freshSim();
+  let mask = 0; humans.forEach((s) => { mask |= 1 << s; });
+  X.net_start(go.seed >>> 0, mask, go.imp | 0, mySlot);
+  ls = new AmongNet.Lockstep({
+    sim: X, slot: mySlot, humans, delay: 20, localKeys: () => X.local_keys(), applyText,
+    onDesync: () => finish('Out of sync', 'The game on two machines stopped matching, so the match was ended to keep it fair. Start a new one.'),
+    onDropped: () => finish('Disconnected', 'The other players stopped hearing from you, so a bot took over your crewmate.'),
+  });
+  mode = 'online';
+  starting = false;
+  startRun('online');
+}
+function startRun(m) {
+  mode = m;
+  rewarded = { tasks: false, over: false };
+  acc = 0; lastFrame = performance.now(); lastPresence = 0;
+  show('menu', false); show('room', false); show('end', false);
+  whoBar();
+  cv.focus();
+}
+function finish(title, text) {
+  if (mode === 'menu') return;
+  mode = 'over';
+  $('endTitle').textContent = title; $('endText').textContent = text;
+  show('end', true);
+}
+
+// ---------------------------------------------------------------- lockstep plumbing
+function pushPeersToLockstep() {
+  if (!room || !ls) return;
+  for (const p of room.peers()) {
+    if (p.sameTab || !p.presence) continue;
+    const s = slotOf[p.peer];
+    if (s === undefined) continue;
+    ls.incoming(s, p.presence);
+  }
+}
+function sendPresence(now) {
+  if (!room || !ls || now - lastPresence < 45) return;
+  lastPresence = now;
+  room.presence(ls.outgoing());
+}
+
+// ---------------------------------------------------------------- frame loop
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!X || !ls || (mode !== 'solo' && mode !== 'online' && mode !== 'over')) return;
+  let dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+  if (mode !== 'over') {
+    acc = Math.min(0.35, acc + dt);
+    const want = Math.floor(acc * 60);
+    if (want > 0) {
+      const ran = ls.pump(Math.min(want, 10));
+      acc -= ran / 60;
+      if (ran < want && mode === 'online') acc = Math.min(acc, 0.35);
+    }
+    X.ui_frame(dt);
+    drainEvents();
+    if (mode === 'online') {
+      sendPresence(now);
+      const stalled = ls.stallSince && Date.now() - ls.stallSince > 700;
+      $('wait').hidden = !stalled;
+      $('net').textContent = 'delay ' + Math.round(ls.delay * 1000 / 60) + ' ms · tick ' + ls.t;
+    } else $('wait').hidden = true;
+    checkRewards();
+  }
+  X.render();
+  ctx.putImageData(img, 0, 0);
+}
+function checkRewards() {
+  if (!rewarded.tasks && X.my_tasks_done() >= 5) { rewarded.tasks = true; bbReward('tasks'); }
+  if (!rewarded.over && X.game_state() === 7) {
+    rewarded.over = true;
+    const info = X.over_info();
+    if (info & 1) bbReward('win');
+    if (mode === 'online' && humanCount >= 2) bbReward('online');
+  }
+  if (X.game_state() === 7 && X.take_over()) {
+    leaveEverything();
+  }
+}
+requestAnimationFrame(frame);
+
+window.addEventListener('pagehide', () => { if (room) { try { room.leave(); } catch (e) {} } });
+if (!window.claude || !window.claude.joinRoom) { $('host').disabled = true; setNote('menuNote', 'Online play is not available here — solo still works.'); }
+else void openLobby();
+})();
+</script>
+</body>
+</html>
