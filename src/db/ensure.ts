@@ -178,9 +178,14 @@ export const STATEMENTS = [
      id integer primary key,
      last_buy_ms bigint not null
    )`,
+  `alter table wall_state add column if not exists price bigint`,
   `insert into wall_state (id, last_buy_ms) values (1, (extract(epoch from now()) * 1000)::bigint) on conflict (id) do nothing`,
   `create index if not exists pixel_wall_updated_idx on pixel_wall (updated_at)`,
   `create index if not exists pixel_wall_owner_idx on pixel_wall (owner_id)`,
+  `create table if not exists moderation_state (
+     id integer primary key,
+     version integer not null default 0
+   )`,
   `create table if not exists lottery_pot (
      id integer primary key,
      balance bigint not null default 0

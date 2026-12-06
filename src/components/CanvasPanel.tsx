@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Coins, Minus, Paintbrush, Plus } from "lucide-react";
-import { CLICK_BONUS_PER_SQUARE, WALL, WALL_PALETTE, clickValue, idleSteps, quoteBatch, wallPrice } from "@/lib/wall/rules";
+import { CLICK_BONUS_PER_SQUARE, WALL, WALL_PALETTE, clickValue, decayPrice, idleSteps, quoteBatch } from "@/lib/wall/rules";
 import type { WallPaintResult, WallView } from "@/lib/wall/service";
 import type { StoredPlayer } from "@/lib/types";
 import { createPollGate } from "@/lib/pollGate";
@@ -34,12 +34,12 @@ async function post<T>(player: StoredPlayer, path: string, extra: Record<string,
 export default function CanvasPanel({ player, balance, onBalance, onSquares }: Props) {
   const [cells, setCells] = useState<Map<number, { o: string | null; c: number }>>(() => new Map());
   const [owners, setOwners] = useState<Map<string, Owner>>(() => new Map());
-  const [meta, setMeta] = useState({ claimed: 0, squares: WALL.w * WALL.h, price: WALL.basePrice as number, you: 0, top: [] as WallView["top"], lastBuyAt: 0, skew: 0 });
+  const [meta, setMeta] = useState({ claimed: 0, squares: WALL.w * WALL.h, price: WALL.basePrice as number, you: 0, top: [] as WallView["top"], lastBuyAt: 0, priceBase: 0, skew: 0 });
   // re-render every 30 s so the falling price stays current between polls
   const [nowMs, setNowMs] = useState(0);
   useEffect(() => { const t = window.setInterval(() => setNowMs(Date.now()), 30_000); return () => window.clearInterval(t); }, []);
   const idleMs = meta.lastBuyAt && nowMs ? Math.max(0, nowMs + meta.skew - meta.lastBuyAt) : 0;
-  const priceNow = meta.lastBuyAt ? wallPrice(meta.claimed, idleMs) : meta.price;
+  const priceNow = meta.lastBuyAt ? decayPrice(meta.priceBase, idleMs) : meta.price;
   const dropped = idleSteps(idleMs) > 0;
   const [loaded, setLoaded] = useState(false);
   const [color, setColor] = useState(11);
@@ -79,7 +79,7 @@ export default function CanvasPanel({ player, balance, onBalance, onSquares }: P
       }
       return next;
     });
-    setMeta({ claimed: view.claimed, squares: view.squares, price: view.price, you: view.you.squares, top: view.top, lastBuyAt: view.lastBuyAt, skew: view.serverNow - Date.now() });
+    setMeta({ claimed: view.claimed, squares: view.squares, price: view.price, you: view.you.squares, top: view.top, lastBuyAt: view.lastBuyAt, priceBase: view.priceBase, skew: view.serverNow - Date.now() });
     setNowMs(Date.now());
     onSquares?.(view.you.squares);
     setLoaded(true);
@@ -184,8 +184,8 @@ export default function CanvasPanel({ player, balance, onBalance, onSquares }: P
       }
     }
     const single = list.length === 1 && sel ? cells.get(sel.y0 * WALL.w + sel.x0) : undefined;
-    return { count: list.length, mine, other, none, ...quoteBatch(list, meta.claimed, idleMs), single };
-  }, [sel, cells, meta.claimed, myId, idleMs]);
+    return { count: list.length, mine, other, none, ...quoteBatch(list, meta.claimed, priceNow), single };
+  }, [sel, cells, meta.claimed, myId, priceNow]);
 
   const paint = async () => {
     if (!player || !sel || busy) return;
@@ -301,7 +301,7 @@ export default function CanvasPanel({ player, balance, onBalance, onSquares }: P
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-xs text-slate-300">
         <p>
-          <b className="text-white">How it works:</b> a square costs the current price (shown above), which rises by 1 click for every {WALL.squaresPerStep} squares claimed across the whole site, and falls {Math.round((1 - WALL.idleFactor) * 100)}% for every hour that nobody buys or takes over a square (after the first quiet hour). Any purchase puts it back up.
+          <b className="text-white">How it works:</b> a square costs the current price (shown above), which rises by 1 click for every {WALL.squaresPerStep} squares claimed across the whole site, and falls {Math.round((1 - WALL.idleFactor) * 100)}% for every hour that nobody buys or takes over a square (after the first quiet hour). A purchase doesn&apos;t reset it: the price just stops falling for an hour and rises by the normal amount.
           Buying a square someone else owns costs the same price and pays them {Math.round(WALL.royaltyPct * 100)}% (the rest is burned). Recolouring your own square costs {WALL.recolorCost}.
           Squares you own have a white corner.
         </p>

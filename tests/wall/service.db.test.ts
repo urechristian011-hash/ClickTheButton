@@ -6,7 +6,7 @@ import { db, pool } from "@/db";
 import { ensureSchema } from "@/db/ensure";
 import { createWall } from "@/lib/wall/service";
 import type { WallDb } from "@/lib/wall/service";
-import { WALL, wallPrice } from "@/lib/wall/rules";
+import { WALL, decayPrice, wallPrice } from "@/lib/wall/rules";
 
 let now = Date.now();
 const wall = createWall(db as unknown as WallDb, { clock: () => now });
@@ -18,6 +18,7 @@ const block = (x0: number, y0: number, w: number, h: number) => Array.from({ len
 async function main() {
   assert(await ensureSchema());
   await db.execute(sql`truncate pixel_wall, players cascade`);
+  await db.execute(sql`update wall_state set price = null, last_buy_ms = ${now}`);
   const mk = async (c = 100000) => { const id = randomUUID(); await db.execute(sql`insert into players (id,name,name_key,secret,clicks) values (${id},${"p" + id.slice(0, 6)},${"k" + id},${randomUUID()},${c})`); return id; };
   const [a, b, poor] = [await mk(), await mk(), await mk(20)];
 
@@ -53,30 +54,43 @@ async function main() {
   // two overlapping big batches at once must not deadlock
   await Promise.all([wall.paint(a, block(20, 20, 15, 10), 1), wall.paint(b, block(25, 22, 15, 10), 2)]);
   assert.equal((await db.execute<{ n: number }>(sql`select count(*)::int as n from players where clicks < 0`)).rows[0].n, 0);
-  // idle price drop: set the quiet clock to "just now", then let time pass
+  // idle price drop: a purchase does not reset it, it only pauses the fall for an hour and adds the normal rise
   await db.execute(sql`truncate pixel_wall`);
+  await db.execute(sql`update wall_state set price = null`);
   const H = 3_600_000;
   const buyer = await mk();
   await wall.paint(buyer, block(0, 0, 20, 10), 2); // 200 squares claimed
   v = await wall.view(buyer, null); const full = wallPrice(200); assert.equal(v.price, full); assert.equal(v.lastBuyAt, now);
   now += H - 1000; assert.equal((await wall.view(buyer, null)).price, full, "nothing yet inside the first hour");
   now += 1000 + 2 * H; // 3 quiet hours
-  v = await wall.view(buyer, null); assert.equal(v.price, wallPrice(200, 3 * H)); assert(v.price < full);
+  v = await wall.view(buyer, null); const low = decayPrice(full, 3 * H); assert.equal(v.price, low); assert(low < full);
   // a recolour of your own square isn't a purchase: the price keeps falling
   await wall.paint(buyer, [{ x: 0, y: 0 }], 5);
-  assert.equal((await wall.view(buyer, null)).price, wallPrice(200, 3 * H));
-  // buying at the dropped price charges that price, then everything resets
+  assert.equal((await wall.view(buyer, null)).price, low);
+  // buying one square charges the dropped price and does NOT bring back the full price
   const cb0 = await clicks(buyer);
   r = await wall.paint(buyer, [{ x: 50, y: 50 }], 1);
-  assert.equal(r.cost, wallPrice(200, 3 * H)); assert.equal(await clicks(buyer), cb0 - r.cost);
-  assert.equal(r.price, wallPrice(201)); assert.equal((await wall.view(buyer, null)).price, wallPrice(201));
-  // taking over someone's square also counts as a purchase
+  assert.equal(r.cost, low); assert.equal(await clicks(buyer), cb0 - r.cost);
+  assert.equal(r.price, low, "201 claimed: not a multiple of 10, so no rise yet");
+  v = await wall.view(buyer, null); assert.equal(v.price, low); assert.equal(v.lastBuyAt, now);
+  // the fall is paused for an hour after a purchase, then resumes
+  now += H - 1; assert.equal((await wall.view(buyer, null)).price, low);
+  now += 1; assert.equal((await wall.view(buyer, null)).price, decayPrice(low, H));
+  // a batch rises by the normal amount from the fallen price: the 210th claimed square lifts it by 1
+  const base = decayPrice(low, H);
+  const sq = Array.from({ length: 10 }, (_, i) => ({ x: 60 + i, y: 60 }));
+  r = await wall.paint(buyer, sq, 3);
+  assert.equal(r.claimed, 211); assert.equal(r.cost, 9 * base + (base + 1), "claiming the 210th square lifts the price by 1 for the 10th square of the batch");
+  assert.equal(r.price, base + 1, "…and it stays one higher afterwards");
+  // taking over someone's square costs the current price and also pauses the fall, without raising it
   const taker = await mk();
-  now += 5 * H; const dropped = wallPrice(201, 5 * H); assert.equal((await wall.view(taker, null)).price, dropped);
+  now += 5 * H; const dropped = decayPrice(base + 1, 5 * H); assert.equal((await wall.view(taker, null)).price, dropped);
   r = await wall.paint(taker, [{ x: 50, y: 50 }], 1); assert.equal(r.cost, dropped);
-  assert.equal((await wall.view(taker, null)).price, wallPrice(201), "reset after the takeover");
+  assert.equal((await wall.view(taker, null)).price, dropped, "the takeover keeps the fallen price");
   // a very long quiet spell bottoms out at 1 click
   now += 1000 * H; assert.equal((await wall.view(taker, null)).price, 1);
+  // buying from the floor rises normally from 1
+  r = await wall.paint(taker, [{ x: 90, y: 90 }], 1); assert.equal(r.cost, 1);
 
   console.log("wall service: all assertions passed");
 }

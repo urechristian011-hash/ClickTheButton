@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { isClean } from "@/lib/moderation/filter";
 import { db } from "@/db";
 import { clubMembers, clubs } from "@/db/schema";
 import { describeDbError, statusForDbError, withDbRetry } from "@/lib/db-retry";
@@ -54,6 +55,9 @@ export async function POST(request: Request) {
   const name = cleanClubName(payload.name);
   if (!name) {
     return Response.json({ error: "Pick a club name first." }, { status: 400 });
+  }
+  if (!isClean(name)) {
+    return Response.json({ error: "That club name isn't allowed here. Please pick a different one." }, { status: 400 });
   }
   const isPublic = payload.isPublic !== false;
 

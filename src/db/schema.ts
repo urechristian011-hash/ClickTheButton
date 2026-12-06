@@ -201,6 +201,8 @@ export const clickBuckets = pgTable("click_buckets", {
 export const wallState = pgTable("wall_state", {
   id: integer("id").primaryKey(),
   lastBuyMs: bigint("last_buy_ms", { mode: "number" }).notNull(),
+  /** Price at the last purchase, before any quiet-time drop (null: use the list price). */
+  price: bigint("price", { mode: "number" }),
 });
 
 export const pixelWall = pgTable(

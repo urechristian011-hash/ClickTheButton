@@ -5,6 +5,7 @@ import { players } from "@/db/schema";
 import { cleanPassword, hashPassword } from "@/lib/auth";
 import { describeDbError, statusForDbError, withDbRetry } from "@/lib/db-retry";
 import { EMOJI_CHOICES, MAX_NAME_LENGTH } from "@/lib/types";
+import { isClean } from "@/lib/moderation/filter";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,6 +41,9 @@ export async function POST(request: Request) {
 
   if (!name) {
     return Response.json({ error: "Pick a name first." }, { status: 400 });
+  }
+  if (!isClean(name)) {
+    return Response.json({ error: "That name isn't allowed here. Please pick a different one." }, { status: 400 });
   }
 
   const password = cleanPassword(payload.password);

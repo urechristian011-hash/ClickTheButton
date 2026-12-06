@@ -83,6 +83,7 @@
   <div id="bar"><span id="who">WASD move · E use / task · R report · Q kill · V vent · L lights · M map · chat in meetings</span><span id="net"></span></div>
 </div>
 
+<script src="/games/moderation.js"></script>
 <script src="/games/room-shim.js"></script>
 <script src="/games/among-c/net.js"></script>
 <script>
@@ -110,7 +111,7 @@ try { myName = localStorage.getItem('bb-among-name') || ''; } catch (e) {}
 if (!myName) myName = 'Player' + Math.floor(100 + Math.random() * 900);
 $('name').value = myName;
 function readName() {
-  const n = ($('name').value || '').replace(/[^\w \-.!]/g, '').trim().slice(0, 14) || myName;
+  const n = Moderation.clean(($('name').value || '').replace(/[^\w \-.!]/g, '').trim().slice(0, 14)) || myName;
   myName = n;
   try { localStorage.setItem('bb-among-name', n); } catch (e) {}
   return n;
@@ -140,7 +141,7 @@ function applyText(slot, type, arg, txt) {
   const buf = X.ev_buf();
   const mem = new Uint8Array(X.memory.buffer, buf, 64);
   mem.fill(0);
-  const bytes = new TextEncoder().encode(String(txt || '').slice(0, 40));
+  const bytes = new TextEncoder().encode(Moderation.clean(String(txt || '')).slice(0, 40)); // every machine masks the same words, so the lockstep game stays identical
   mem.set(bytes.subarray(0, 44));
   X.apply_event(slot, type, arg, buf);
 }
@@ -154,7 +155,7 @@ function drainEvents() {
       let e = 0; while (e < 44 && m[e]) e++;
       s = new TextDecoder().decode(m.subarray(0, e));
     }
-    ls.queueEvent(t, a, s);
+    ls.queueEvent(t, a, t === 3 ? Moderation.clean(s) : s);
   }
   if (n) X.out_clear();
 }
@@ -256,7 +257,7 @@ async function enterRoom(id, host) {
 }
 function roomPlayers() {
   const out = [{ peer: myPeer, name: myName, me: true }];
-  room.peers().forEach((p) => { if (!p.sameTab && p.presence && p.presence.ok) out.push({ peer: p.peer, name: String(p.presence.n || 'Player').slice(0, 14), me: false }); });
+  room.peers().forEach((p) => { if (!p.sameTab && p.presence && p.presence.ok) out.push({ peer: p.peer, name: Moderation.clean(String(p.presence.n || 'Player').slice(0, 14)), me: false }); });
   return out.sort((a, b) => (a.peer < b.peer ? -1 : 1)).slice(0, MAX_HUMANS);
 }
 function publishLobby() {

@@ -5,11 +5,13 @@ export type DevLogEntry = { date: string | null /* null = shipped before the log
 export const REPO_URL = "https://github.com/urechristian011-hash/ClickTheButton";
 
 export const DEV_LOG: DevLogEntry[] = [
+  { date: "2026-12-06", kind: "new", text: "New message filter: inappropriate words are blocked in player names and club names, and starred out in gift notes, messages to the admins and Among C, Dusk Duel and Dustline Tanks chat and names. It still catches spaced-out letters, look-alike characters and small misspellings." },
+  { date: "2026-12-06", kind: "fix", text: "Past messages were checked too: names and club names that broke the rules were replaced and the owners were told, and old gift notes and messages were cleaned up." },
   { date: "2026-12-03", kind: "new", text: "Both lotteries now cap you at 25 tickets per draw." },
   { date: "2026-12-03", kind: "fix", text: "Anyone who already held more than 25 tickets had the extra ones removed: lottery tickets were refunded in full, and Debt Lottery tickets were cancelled (the free clicks taken back, never into debt). Check your messages." },
   { date: "2026-12-03", kind: "news", text: "The Big Button now has a public repository, so you can see how it's built.", link: { href: REPO_URL, label: "View it on GitHub" } },
   { date: "2026-12-03", kind: "news", text: "We're working on a Minecraft server for the community. More news soon." },
-  { date: "2026-12-03", kind: "new", text: "Canvas: when nobody buys a square for a while, the price falls (10% per hour after the first quiet hour). Any purchase puts it back up." },
+  { date: "2026-12-03", kind: "new", text: "Canvas: when nobody buys a square for a while, the price falls (10% per hour after the first quiet hour). A purchase no longer snaps it back to full: it just stops falling for an hour and rises by the normal amount." },
   { date: "2026-12-02", kind: "new", text: "Community service for click debt is now just apologising to the Big Button, and it forgives 500 clicks." },
   { date: "2026-12-02", kind: "new", text: "Debt Lottery: you can take several tickets. More tickets means better odds of being the one who pays." },
   { date: "2026-12-02", kind: "new", text: "No more limits on sending clicks or on casino bets and buy-ins. Only your balance (and the small minimums) apply." },

@@ -2,7 +2,9 @@
  * The Wall: one huge canvas for the whole site. Every square costs clicks, and the price of a
  * square depends on how many squares have been claimed so far — the more of the wall that is
  * taken, the more the next one costs. Buying a square somebody else owns pays them 80%.
- * When nobody buys a square for a while the price falls (see `idleSteps`); any purchase resets it.
+ * When nobody buys a square for a while the price falls (see `decayPrice`). A purchase does NOT put the
+ * price back up to full: it only pauses the fall for an hour and raises the price by the normal amount
+ * (+1 for every 10 newly claimed squares) from wherever it had fallen to.
  */
 export const WALL = {
   w: 200,
@@ -31,10 +33,15 @@ export const WALL_PALETTE = [
 ] as const;
 
 /** Price of the next newly-claimed (or taken-over) square when `claimed` squares are already owned. */
-export function wallPrice(claimed: number, idleMs = 0): number {
-  const full = WALL.basePrice + Math.floor(Math.max(0, claimed) / WALL.squaresPerStep);
-  const steps = idleSteps(idleMs);
-  return steps === 0 ? full : Math.max(WALL.minPrice, Math.round(full * WALL.idleFactor ** steps));
+export function wallPrice(claimed: number): number {
+  return WALL.basePrice + Math.floor(Math.max(0, claimed) / WALL.squaresPerStep);
+}
+
+/** The price after `idleMs` of nobody buying: one 10% drop per step (see `idleSteps`), never below `minPrice`. */
+export function decayPrice(price: number, idleMs: number): number {
+  let p = Math.max(WALL.minPrice, Math.round(price));
+  for (let s = idleSteps(idleMs); s > 0 && p > WALL.minPrice; s--) p = Math.max(WALL.minPrice, Math.min(p - 1, Math.round(p * WALL.idleFactor))); // always at least 1 click lower
+  return p;
 }
 
 /** How many price drops have happened after `idleMs` without anybody buying a square. */
@@ -49,17 +56,26 @@ export type WallCell = { x: number; y: number };
  * What a batch of squares will cost. Unowned squares raise the price as the batch goes on, taking
  * over someone else's square costs the current price without raising it, recolouring your own is cheap.
  */
-export function quoteBatch(cells: { owned: "none" | "mine" | "other" }[], claimed: number, idleMs = 0): { cost: number; newClaims: number } {
+export function quoteBatch(
+  cells: { owned: "none" | "mine" | "other" }[],
+  claimed: number,
+  price: number = wallPrice(claimed),
+): { cost: number; newClaims: number; price: number } {
   let cost = 0;
   let n = claimed;
+  let p = price;
   for (const c of cells) {
     if (c.owned === "mine") cost += WALL.recolorCost;
     else {
-      cost += wallPrice(n, idleMs);
-      if (c.owned === "none") n += 1;
+      cost += p;
+      if (c.owned === "none") {
+        n += 1;
+        // the normal rise: +1 every `squaresPerStep` claimed squares
+        if (Math.floor(n / WALL.squaresPerStep) > Math.floor((n - 1) / WALL.squaresPerStep)) p += 1;
+      }
     }
   }
-  return { cost, newClaims: n - claimed };
+  return { cost, newClaims: n - claimed, price: p };
 }
 
 /** Each owned wall square makes every click worth this much more. */

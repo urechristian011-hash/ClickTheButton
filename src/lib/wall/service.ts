@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { WALL, WALL_PALETTE, WALL_SQUARES, wallPrice } from "./rules";
+import { WALL, WALL_PALETTE, WALL_SQUARES, decayPrice, wallPrice } from "./rules";
 
 export type Executor = {
   execute<T = Record<string, unknown>>(query: ReturnType<typeof sql>): Promise<{ rows: T[] }>;
@@ -24,6 +24,8 @@ export type WallView = {
   squares: number;
   /** What the next square costs right now. */
   price: number;
+  /** The price at the last purchase, before any quiet-time drop: the client works out the current price from this. */
+  priceBase: number;
   /** When a square was last bought or taken over (ms since epoch); the price falls the longer ago that is. */
   lastBuyAt: number;
   top: { name: string; emoji: string; squares: number; you: boolean }[];
@@ -46,11 +48,16 @@ export function createWall(db: WallDb, options: { clock?: () => number } = {}) {
     return Number(res.rows[0]?.n ?? 0);
   }
 
-  /** Milliseconds since anybody last bought a square, and when that was. */
-  async function lastBuy(tx: Executor): Promise<{ at: number; idle: number }> {
-    const res = await tx.execute<{ t: number | string }>(sql`select last_buy_ms as t from wall_state where id = 1`);
+  /**
+   * The price as of the last purchase (`base`, before any quiet-time drop), when that purchase happened, how long
+   * ago, and the price right now. Without a stored price (a fresh wall) the list price applies.
+   */
+  async function priceState(tx: Executor, claimed: number): Promise<{ base: number; at: number; idle: number; now: number }> {
+    const res = await tx.execute<{ t: number | string; p: number | string | null }>(sql`select last_buy_ms as t, price as p from wall_state where id = 1`);
     const at = res.rows[0] ? Number(res.rows[0].t) : clock();
-    return { at, idle: Math.max(0, clock() - at) };
+    const base = res.rows[0]?.p != null ? Number(res.rows[0].p) : wallPrice(claimed);
+    const idle = Math.max(0, clock() - at);
+    return { base, at, idle, now: decayPrice(base, idle) };
   }
 
   async function view(playerId: string, sinceRaw: unknown): Promise<WallView> {
@@ -81,7 +88,7 @@ export function createWall(db: WallDb, options: { clock?: () => number } = {}) {
         cells.push([Number(r.y) * WALL.w + Number(r.x), idx, Number(r.color)]);
       }
       const claimed = await claimedCount(tx);
-      const quiet = await lastBuy(tx);
+      const quiet = await priceState(tx, claimed);
       const top = await tx.execute<{ id: string; name: string; emoji: string; n: number }>(sql`
         select p.id, p.name, p.emoji, count(*)::int as n
         from pixel_wall w join players p on p.id = w.owner_id
@@ -95,7 +102,8 @@ export function createWall(db: WallDb, options: { clock?: () => number } = {}) {
         owners,
         claimed,
         squares: WALL_SQUARES,
-        price: wallPrice(claimed, quiet.idle),
+        price: quiet.now,
+        priceBase: quiet.base,
         lastBuyAt: quiet.at,
         top: top.rows.map((t) => ({ name: t.name, emoji: t.emoji, squares: Number(t.n), you: t.id === playerId })),
         you: { squares: Number(mine.rows[0]?.n ?? 0) },
@@ -123,7 +131,8 @@ export function createWall(db: WallDb, options: { clock?: () => number } = {}) {
       // Lock squares in a fixed order so two big batches can never deadlock.
       for (const i of indices) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`wall:${i}`}))`);
       let claimed = await claimedCount(tx);
-      const { idle } = await lastBuy(tx);
+      const state = await priceState(tx, claimed);
+      let price = state.now;
       let bought = false;
       let total = 0;
       let paid = 0;
@@ -138,7 +147,7 @@ export function createWall(db: WallDb, options: { clock?: () => number } = {}) {
           await tx.execute(sql`update pixel_wall set color = ${color}, updated_at = now() where x = ${x} and y = ${y}`);
           continue;
         }
-        const cost = wallPrice(claimed, idle);
+        const cost = price;
         total += cost;
         bought = true;
         if (owner) {
@@ -147,6 +156,7 @@ export function createWall(db: WallDb, options: { clock?: () => number } = {}) {
           royalties.set(owner, (royalties.get(owner) ?? 0) + cut);
         } else {
           claimed += 1;
+          if (Math.floor(claimed / WALL.squaresPerStep) > Math.floor((claimed - 1) / WALL.squaresPerStep)) price += 1; // the normal rise
         }
         await tx.execute(sql`
           insert into pixel_wall (x, y, owner_id, color, updated_at) values (${x}, ${y}, ${playerId}, ${color}, now())
@@ -154,11 +164,12 @@ export function createWall(db: WallDb, options: { clock?: () => number } = {}) {
       }
       const debited = await tx.execute(sql`update players set clicks = clicks - ${total} where id = ${playerId} and clicks >= ${total} returning clicks`);
       if (debited.rows.length === 0) throw new WallError(`That costs ${total.toLocaleString("en-US")} clicks and you don't have enough.`);
-      if (bought) await tx.execute(sql`insert into wall_state (id, last_buy_ms) values (1, ${clock()}) on conflict (id) do update set last_buy_ms = excluded.last_buy_ms`);
+      // a purchase keeps the price where it had fallen to (plus the normal rise) and pauses the fall for the grace period
+      if (bought) await tx.execute(sql`insert into wall_state (id, last_buy_ms, price) values (1, ${clock()}, ${price}) on conflict (id) do update set last_buy_ms = excluded.last_buy_ms, price = excluded.price`);
       for (const [owner, amount] of royalties) {
         if (amount > 0) await tx.execute(sql`update players set clicks = clicks + ${amount} where id = ${owner}`);
       }
-      return { cost: total, count: indices.length, claimed, paid, balance: await balanceOf(tx, playerId), price: wallPrice(claimed, bought ? 0 : idle) };
+      return { cost: total, count: indices.length, claimed, paid, balance: await balanceOf(tx, playerId), price: bought ? price : state.now };
     });
   }
 

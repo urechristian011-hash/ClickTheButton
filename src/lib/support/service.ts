@@ -1,3 +1,4 @@
+import { clean } from "@/lib/moderation/filter";
 import { sql } from "drizzle-orm";
 import { HttpError } from "@/lib/http-error";
 
@@ -11,7 +12,7 @@ export type SupportMessage = { id: string; fromId: string; fromName: string; fro
 /** Messages from play testers to the admins. Admins read them in the Messages tab and answer with the normal admin message. */
 export function createSupport(db: Executor) {
   async function send(player: { id: string }, raw: unknown): Promise<{ left: number }> {
-    const body = typeof raw === "string" ? raw.trim() : "";
+    const body = typeof raw === "string" ? clean(raw.trim()) : "";
     if (!body) throw new HttpError("Write a message first.", 400);
     if (body.length > MAX_SUPPORT_LENGTH) throw new HttpError(`Keep it under ${MAX_SUPPORT_LENGTH} characters.`, 400);
     // one statement, so parallel sends can't slip past the limit

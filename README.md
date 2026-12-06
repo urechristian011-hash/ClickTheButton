@@ -91,7 +91,7 @@ are cashed out. Tables are created by `npm run db:push` or automatically on firs
 The **Canvas** tab is one 200×120 canvas (24,000 squares) shared by every player. Squares cost clicks,
 and the price depends on how many squares have been claimed across the whole site:
 `5 + floor(claimed / 10)` clicks, so the first squares are cheap and a nearly full wall is expensive.
-**Quiet-time discount:** when nobody buys or takes over a square, the price falls. Nothing happens for the first hour; after that it drops 10% for every further hour of quiet (never below 1 click), and any purchase or takeover puts it straight back to the full price (recolouring your own square doesn't count). The last purchase time lives in the one-row `wall_state` table; the server charges the discounted price and the Canvas tab recomputes it every 30 s. Tune it in `WALL` in `src/lib/wall/rules.ts` (`idleGraceMs`, `idleStepMs`, `idleFactor`, `minPrice`).
+**Quiet-time discount:** when nobody buys or takes over a square, the price falls. Nothing happens for the first hour; after that it drops 10% for every further hour of quiet (at least 1 click each time, never below 1 click). A purchase or takeover does **not** put the price back to full: the fallen price stays, it simply stops falling for an hour (the clock restarts), and it rises by the normal amount as squares are claimed (+1 per 10 squares claimed, from the fallen price). Recolouring your own square doesn't count as a purchase. The price at the last purchase and its time live in the one-row `wall_state` table (`price`, `last_buy_ms`); the server charges the discounted price and the Canvas tab recomputes it every 30 s. Tune it in `WALL` in `src/lib/wall/rules.ts` (`idleGraceMs`, `idleStepMs`, `idleFactor`, `minPrice`).
 Buying a square someone else owns costs the current price and pays them 80% (20% is burned); recolouring
 your own square costs 1. Select a block by dragging or with the brush sizes (up to 300 squares at a time) —
 a batch is all-or-nothing. State lives in one table, `pixel_wall`, created by `npm run db:push` or
@@ -355,6 +355,15 @@ Sending clicks has no maximum or daily cap, and casino bets have no maximum: bla
 ## Schema upgrades on start
 
 `src/instrumentation.ts` runs `ensureSchema()` (`src/db/ensure.ts`, all idempotent) once whenever the Node server starts, so a deployed database gets new tables, the 64-bit balance columns and one-off cleanups (like the ticket-cap refund) without anyone running a command. The same repair still runs on demand when a query hits a missing table or column.
+
+## Message filter
+
+Inappropriate words are caught by `src/lib/moderation/filter.js` (plain JavaScript with no dependencies, so the server and the browser games share it). It copes with spaces or punctuation between the letters ("f u c k", "f.u.c.k", "f - u - c - k"), words split in two ("fa ggot"), stretched letters, look-alike characters (`sh1t`, `$hit`, `@$$`, fullwidth, accented, Cyrillic and Greek twins), zero-width characters, masked letters (`f*ck`), swapped, dropped or respelled letters ("fcuk", "phuck", "biatch", "bastad") and ALL CAPS, while leaving ordinary words that merely contain a bad word ("class", "Scunthorpe", "cockpit", "assassin") alone. The word lists inside are stored ROT13-encoded so the file isn't full of slurs.
+
+- **Where it applies:** account names and club names are *rejected* ("That name isn't allowed here"); gift notes and messages to the admins have the words *starred out* before they are saved; Among C chat and player names (and the Among C, Dusk Duel and Dustline Tanks player names other people send you) are starred out in the browser through `public/games/moderation.js`, which is a copy of the same file (`npm run moderation:sync` refreshes it; the test fails if it is stale).
+- **Past messages:** when the server starts it re-checks everything already stored, once per filter `VERSION` (kept in the `moderation_state` table, `src/lib/moderation/scrub.ts`). Names and club names that break the rules are replaced with `Player1234` / `Club1234` (the login name is untouched, so nobody is locked out, and the player gets a message), and gift notes and support messages have the words starred out. Raising `VERSION` in the filter after adding words scrubs the past again; `npm run moderation:scrub` forces a scrub now.
+- **Tests:** `npm run test:moderation` (the filter itself plus the past-message scrub).
+- **Not covered:** messages written by admins, and free text typed into Fret Rush/other games that never leaves the player's own browser.
 
 ## Dev Log tab
 

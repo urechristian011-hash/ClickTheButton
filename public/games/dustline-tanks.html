@@ -140,6 +140,7 @@ body{background:var(--sky);color:var(--ink);font-family:var(--f-ui);user-select:
 </div>
 
 <script src="/games/three.min.js"></script>
+<script src="/games/moderation.js"></script>
 <script>
 (() => {
 "use strict";
@@ -657,7 +658,7 @@ function syncPeers(ps){
       feed(`<em>${esc(String(s.n||"Someone").slice(0,14))}</em> rolled into the arena`);
     }
     if(R.color!==color){ scene.remove(R.model.g); R.model = makeTank(color); R.color = color; }
-    R.name = String(s.n||"Someone").slice(0,14);
+    R.name = Moderation.clean(String(s.n||"Someone").slice(0,14));
     R.tx=+s.x; R.tz=+s.z; R.tr=+s.r||0; R.tt=+s.t||0; R.hp=+s.hp||0; R.kills=s.k|0; R.shield=!!s.sh;
     const alive = !!s.a;
     if(R.alive && !alive && !fresh) explode(R.x,R.z);
@@ -697,7 +698,7 @@ function syncPeers(ps){
     if(d && d.i!==R.deadId){
       if(R.deadId!==null || !fresh){
         if(d.b===myPeer){ me.kills++; bbReward("kill"); feed(`<em>${esc(me.name)}</em> destroyed <em>${esc(R.name)}</em>`); }
-        else { const kn = remotes.get(d.b)?.name || String(d.n||"Someone").slice(0,14); feed(`<em>${esc(kn)}</em> destroyed <em>${esc(R.name)}</em>`); }
+        else { const kn = remotes.get(d.b)?.name || Moderation.clean(String(d.n||"Someone").slice(0,14)); feed(`<em>${esc(kn)}</em> destroyed <em>${esc(R.name)}</em>`); }
       }
       R.deadId = d.i;
     }
@@ -933,7 +934,7 @@ $("#briefForm").addEventListener("submit", e => {
   e.preventDefault();
   const name = ($("#callsign").value.trim() || "Tanker "+((Math.random()*90+10)|0)).slice(0,14);
   store.set("dustline.name",name); store.set("dustline.paint",String(paint));
-  me.name = name; me.color = paint; tank = makeTank(PAINT[paint]);
+  me.name = Moderation.clean(name) || "Tanker"; me.color = paint; tank = makeTank(PAINT[paint]);
   respawn(); started = true;
   $("#menu").hidden = true; canvas.classList.remove("menu");
   for(const id of ["#status","#board","#mapwrap","#legend","#hint"]) $(id).hidden = false;
