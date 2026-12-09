@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
@@ -8,9 +9,11 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  serial,
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -350,3 +353,46 @@ export const fameState = pgTable("fame_state", {
   id: integer("id").primaryKey(),
   refreshedAt: timestamp("refreshed_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Dusk Duel: each player's best score against the bot (recomputed server-side from raw match stats). */
+export const duelScores = pgTable("duel_scores", {
+  playerId: uuid("player_id").primaryKey().references(() => players.id, { onDelete: "cascade" }),
+  best: integer("best").notNull(),
+  bestAt: timestamp("best_at", { withTimezone: true }).notNull().defaultNow(),
+  matches: integer("matches").notNull().default(1),
+  lastReportAt: timestamp("last_report_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The Dusk Duel World Cup: a single row (id 1). */
+export const duelCup = pgTable("duel_cup", {
+  id: integer("id").primaryKey(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  status: text("status").notNull().default("open"),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  championId: uuid("champion_id"),
+});
+
+export const duelEntrants = pgTable("duel_entrants", {
+  playerId: uuid("player_id").primaryKey().references(() => players.id, { onDelete: "cascade" }),
+  registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
+  seed: integer("seed"),
+  seedScore: integer("seed_score"),
+});
+
+export const duelMatches = pgTable(
+  "duel_matches",
+  {
+    id: serial("id").primaryKey(),
+    round: integer("round").notNull(),
+    slot: integer("slot").notNull(),
+    aId: uuid("a_id"),
+    bId: uuid("b_id"),
+    winnerId: uuid("winner_id"),
+    status: text("status").notNull().default("waiting"),
+    aReport: uuid("a_report"),
+    bReport: uuid("b_report"),
+    firstReportAt: timestamp("first_report_at", { withTimezone: true }),
+    room: text("room").notNull().default(sql`gen_random_uuid()::text`),
+  },
+  (t) => [unique("duel_matches_round_slot").on(t.round, t.slot)],
+);

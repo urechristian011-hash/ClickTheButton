@@ -21,7 +21,7 @@ const CARDS: { id: GameId; src: string; blurb: string; how: string; Icon: typeof
   {
     id: "dusk-duel",
     src: "/games/dusk-duel.html",
-    blurb: "A one-on-one fighting game with combos, specials and a super. Best of three against a bot.",
+    blurb: "A one-on-one fighting game with combos, specials and a super. Best of three against a bot, or two players on one screen. Your best score sets your seed for the World Cup.",
     how: "A/D move · W jump · S block · J punch · K kick · L spirit orb",
     Icon: Swords,
     accent: "from-rose-500/25 to-orange-500/10",
@@ -127,9 +127,33 @@ export default function GamesPanel({ player, onBalance, access, status, onApply 
     }
   }, []);
 
+  // Dusk Duel reports each won match against the bot; the server recomputes the score (it decides the World Cup seeds)
+  const postDuel = useCallback(async (d: { roundsLost?: unknown; hp?: unknown; secs?: unknown }) => {
+    const p = playerRef.current;
+    if (!p) return;
+    try {
+      const res = await fetch("/api/duel/score", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ playerId: p.id, secret: p.secret, roundsLost: d.roundsLost, hp: d.hp, secs: d.secs }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { accepted?: boolean; score?: number; best?: number; newBest?: boolean; board?: { you?: { rank?: number | null } } };
+      if (!res.ok || !data.accepted) return;
+      frame.current?.contentWindow?.postMessage({ type: "bb-duel-result", score: data.score, best: data.best, rank: data.board?.you?.rank ?? null }, "*");
+      if (data.newBest) setNote({ text: `New Dusk Duel best: ${data.score} — it counts toward your World Cup seed.`, good: true });
+    } catch {
+      // the score just doesn't count this time
+    }
+  }, []);
+
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      const d = e.data as { type?: unknown; game?: unknown; event?: unknown; song?: unknown; diff?: unknown; score?: unknown; stars?: unknown } | null;
+      const d = e.data as { type?: unknown; game?: unknown; event?: unknown; song?: unknown; diff?: unknown; score?: unknown; stars?: unknown; roundsLost?: unknown; hp?: unknown; secs?: unknown } | null;
+      if (d && d.type === "bb-duel" && d.game === "dusk-duel" && activeRef.current === "dusk-duel" && e.source === frame.current?.contentWindow) {
+        void postDuel(d);
+        return;
+      }
       if (d && d.type === "bb-score" && d.game === "fret-rush" && activeRef.current === "fret-rush" && e.source === frame.current?.contentWindow) {
         void postScore(d);
         return;
@@ -142,7 +166,7 @@ export default function GamesPanel({ player, onBalance, access, status, onApply 
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [claim, postScore]);
+  }, [claim, postScore, postDuel]);
 
   useEffect(() => {
     if (!note) return;

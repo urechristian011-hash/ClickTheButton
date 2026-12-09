@@ -5,6 +5,9 @@ export type DevLogEntry = { date: string | null /* null = shipped before the log
 export const REPO_URL = "https://github.com/urechristian011-hash/ClickTheButton";
 
 export const DEV_LOG: DevLogEntry[] = [
+  { date: "2026-12-08", kind: "news", text: "ANNOUNCEMENT: the Dusk Duel World Cup starts Thursday, December 17 at 4:30 PM Mountain Time. A single-elimination tournament opens in the new World Cup tab: sign up there before it starts." },
+  { date: "2026-12-08", kind: "new", text: "World Cup seeding: your best Dusk Duel score against the bot before the start sets your seed. Higher scores get higher seeds and softer early opponents. Faster, cleaner wins score more." },
+  { date: "2026-12-08", kind: "new", text: "Dusk Duel now has split screen: two players on one screen and one keyboard (P1 on A D W S + F G H, P2 on the arrow keys + , . /). It doesn't earn clicks or count toward seeds." },
   { date: "2026-12-08", kind: "new", text: "One device per account: logging in on a new device signs you out everywhere else, with a note explaining why." },
   { date: "2026-12-08", kind: "new", text: "You can now change your password: use the new Password button at the top. It signs your other devices out." },
   { date: "2026-12-06", kind: "new", text: "New message filter: inappropriate words are blocked in player names and club names, and starred out in gift notes, messages to the admins and Among C, Dusk Duel and Dustline Tanks chat and names. It still catches spaced-out letters, look-alike characters and small misspellings." },

@@ -69,6 +69,42 @@ export const STATEMENTS = [
   `create index if not exists players_casino_net_idx on players (casino_net desc)`,
   `create unique index if not exists players_name_key_unique on players (name_key)`,
   `create index if not exists players_clicks_idx on players (clicks desc nulls last)`,
+  `create table if not exists duel_scores (
+     player_id uuid primary key references players(id) on delete cascade,
+     best integer not null,
+     best_at timestamptz not null default now(),
+     matches integer not null default 1,
+     last_report_at timestamptz not null default now()
+   )`,
+  `create index if not exists duel_scores_best_idx on duel_scores (best desc, best_at)`,
+  `create table if not exists duel_cup (
+     id integer primary key,
+     starts_at timestamptz not null,
+     status text not null default 'open',
+     started_at timestamptz,
+     champion_id uuid
+   )`,
+  `insert into duel_cup (id, starts_at) values (1, '2026-12-17T23:30:00Z') on conflict (id) do nothing`,
+  `create table if not exists duel_entrants (
+     player_id uuid primary key references players(id) on delete cascade,
+     registered_at timestamptz not null default now(),
+     seed integer,
+     seed_score integer
+   )`,
+  `create table if not exists duel_matches (
+     id serial primary key,
+     round integer not null,
+     slot integer not null,
+     a_id uuid,
+     b_id uuid,
+     winner_id uuid,
+     status text not null default 'waiting',
+     a_report uuid,
+     b_report uuid,
+     first_report_at timestamptz,
+     room text not null default gen_random_uuid()::text,
+     unique (round, slot)
+   )`,
   `create table if not exists admin_messages (
      id uuid primary key default gen_random_uuid(),
      recipient_id uuid not null references players(id) on delete cascade,

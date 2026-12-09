@@ -101,6 +101,7 @@ kbd{font:600 12px var(--ui);border:1px solid rgba(246,232,214,.35);border-bottom
       <div class="row">
         <button id="findBtn" class="primary">Find a match</button>
         <button id="botBtn">Practice vs bot</button>
+        <button id="localBtn">Split screen · 2 players</button>
       </div>
       <dl class="keys">
         <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Walk · double-tap to dash</dd>
@@ -110,6 +111,7 @@ kbd{font:600 12px var(--ui);border:1px solid rgba(246,232,214,.35);border-bottom
         <dt><kbd>K</kbd> · →<kbd>K</kbd> · ←<kbd>K</kbd></dt><dd>Roundhouse launcher · axe kick · low sweep</dd>
         <dt><kbd>L</kbd> · →<kbd>L</kbd></dt><dd>Spirit orb · dragon rush (one bar each)</dd>
         <dt><kbd>J</kbd>+<kbd>K</kbd></dt><dd>Dusk Fury super (three bars)</dd>
+        <dt>Split screen</dt><dd>P1 <kbd>A</kbd><kbd>D</kbd><kbd>W</kbd><kbd>S</kbd> · punch <kbd>F</kbd> kick <kbd>G</kbd> special <kbd>H</kbd><br>P2 <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> · punch <kbd>,</kbd> kick <kbd>.</kbd> special <kbd>/</kbd> (or numpad 1 2 3)</dd>
       </dl>
       <details class="moves">
         <summary>Combo list</summary>
@@ -169,6 +171,10 @@ kbd{font:600 12px var(--ui);border:1px solid rgba(246,232,214,.35);border-bottom
 (() => {
 'use strict';
   // Reports a win or kill to the Big Button page that embeds this game (the site validates and pays it).
+  function bbPost(msg) { try { if (window.parent && window.parent !== window) window.parent.postMessage(msg, '*'); } catch (e) {} }
+  function bbScore(roundsLost) { bbPost({ type: 'bb-duel', game: 'dusk-duel', roundsLost: roundsLost, hp: Math.round(G.stat.hp), secs: Math.round(G.stat.t / 60) }); }
+  function cupResult(won) { bbPost({ type: 'bb-cup', game: 'dusk-duel', match: CUP ? CUP.match : 0, won: !!won }); }
+  window.addEventListener('message', function (e) { var d = e.data; if (!d || d.type !== 'bb-duel-result' || e.source !== window.parent) return; var el = document.getElementById('overSub'); if (el && d.score) el.textContent = 'Score ' + d.score + (d.best ? ' · Best ' + d.best : '') + (d.rank ? ' · #' + d.rank : ''); });
   function bbReward(event) { try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'bb-reward', game: 'dusk-duel', event: event }, '*'); } catch (e) {} }
 // ---------- constants & utils ----------
 const W = 960, H = 540, FLOOR = 470, GRAV = 0.72, LB = 40, RB = 920;
@@ -826,16 +832,20 @@ class Bot {
 }
 
 // ---------- game state ----------
-const G = { mode: 'demo', phase: 'intro', pt: 0, round: 1, wins: [0, 0], timer: 3600, F: [new Fighter(0), new Fighter(1)], me: 0, bot: null, botA: null, botB: null, projs: [], rprojs: [], slow: 1, flash: 0, ann: null, koFocus: null, tick: 0, superT: 0, superBy: null };
+const G = { stat: { hp: 0, t: 0 }, mode: 'demo', phase: 'intro', pt: 0, round: 1, wins: [0, 0], timer: 3600, F: [new Fighter(0), new Fighter(1)], me: 0, bot: null, botA: null, botB: null, projs: [], rprojs: [], slow: 1, flash: 0, ann: null, koFocus: null, tick: 0, superT: 0, superBy: null };
 const cam = { x: W / 2, z: 1, tr: 0 };
 const held = { l: 0, r: 0, u: 0, d: 0, j: 0, k: 0, s: 0 };
+const held2 = { l: 0, r: 0, u: 0, d: 0, j: 0, k: 0, s: 0 };
+// World Cup match: the page was opened by the cup bracket with ?cup=<private room>&match=<id>
+const CUP = (() => { try { const q = new URLSearchParams(location.search), room = q.get('cup'); return room && /^[0-9a-f-]{36}$/i.test(room) ? { room, match: Number(q.get('match')) || 0, name: (q.get('name') || '').slice(0, 14) } : null; } catch (e) { return null; } })();
 let myName = store.get('dd-name', '') || ('Ronin ' + ((Math.random() * 90 + 10) | 0));
 
 function announce(txt, dur, sub) { G.ann = { txt, sub: sub || '', t: 0, dur }; }
 function startMatch(mode, me) {
-  G.mode = mode; G.me = me || 0; G.wins = [0, 0]; G.round = 1;
+  G.mode = mode; G.me = me || 0; G.wins = [0, 0]; G.round = 1; G.stat = { hp: 0, t: 0 };
   if (mode === 'demo') { G.botA = new Bot(0.55); G.botB = new Bot(0.55); G.F[0].name = 'Kaze'; G.F[1].name = 'Shade'; }
   if (mode === 'bot') { G.bot = new Bot(0.5); G.F[0].name = myName; G.F[1].name = 'Shade (bot)'; }
+  if (mode === 'local') { G.F[0].name = 'Player 1'; G.F[1].name = 'Player 2'; }
   startRound();
 }
 function startRound() {
@@ -847,7 +857,8 @@ function doKO(losers, reason) {
   G.phase = 'ko'; G.pt = 0; G.koFocus = losers[0];
   for (const l of losers) G.wins[1 - l.side]++;
   const winner = losers.length === 1 ? G.F[1 - losers[0].side] : null;
-  if (winner && G.mode !== 'demo' && winner === G.F[G.me]) bbReward('round');
+  if (G.mode === 'bot' && winner === G.F[0]) G.stat.hp += Math.max(0, Math.min(100, winner.hp));
+  if (winner && (G.mode === 'bot' || (G.mode === 'online' && !CUP)) && winner === G.F[G.me]) bbReward('round');
   announce(reason === 'time' ? 'TIME' : 'K.O.', 150, winner && winner.hp >= 100 ? 'PERFECT' : (losers.length > 1 ? 'DOUBLE K.O.' : ''));
   if (reason === 'time') { G.flash = 0.6; shake(0.5); sfx('ko'); }
 }
@@ -919,7 +930,11 @@ function step() {
   if (G.mode === 'demo') {
     A.update(live ? G.botA.think(A, B, G.projs) : none, B);
     B.update(live ? G.botB.think(B, A, G.projs) : none, A);
+  } else if (G.mode === 'local') {
+    A.update(live ? held : none, B);
+    B.update(live ? held2 : none, A);
   } else if (G.mode === 'bot') {
+    if (live) G.stat.t++;
     A.update(live ? held : none, B);
     B.update(live ? G.bot.think(B, A, G.projs) : none, A);
   } else {
@@ -1012,7 +1027,7 @@ function searchTick() {
     }
     if (left <= 0) startBot();
   } else if (NET.q === 'joining' || NET.q === 'play') {
-    if (NET.match && !NET.seen && Date.now() - NET.joinAt > 7000) { leaveMatch(); goSearch(); }
+    if (NET.match && !NET.seen && !CUP && Date.now() - NET.joinAt > 7000) { leaveMatch(); goSearch(); }
   }
   // challenge banner
   const show = !!NET.room && (NET.q === 'idle' || NET.q === 'bot') && lobbyPeers().some(p => !p.sameTab && p.presence && p.presence.q === 'search');
@@ -1032,6 +1047,29 @@ function beginOnline(partner) {
     startMatch('online', me < partner ? 0 : 1);
     G.F[G.me].name = myName; G.F[1 - G.me].name = 'Opponent';
   }).catch(() => { NET.q = 'search'; NET.since = Date.now(); });
+}
+async function beginCup() {
+  hideAll(); $('quitBtn').hidden = true; $('search').hidden = false; $('findBtn').disabled = true;
+  const msg = $('searchMsg'); msg.textContent = 'Joining your World Cup match…';
+  if (!NET.room) { msg.textContent = 'Live play is off in this view, so the cup match cannot start. Open it from the site.'; return; }
+  if (CUP.name) { myName = Moderation.clean(CUP.name.replace(/[^\p{L}\p{N} ._-]/gu, '')) || myName; }
+  NET.q = 'joining';
+  let r;
+  try { r = await NET.room.join('cup-' + CUP.room); } catch (e) { msg.textContent = 'Could not join the match room. Go back and try again.'; return; }
+  r.presence({ cup: 1 }).catch(() => {});
+  msg.textContent = 'Waiting for your opponent to join…';
+  const t = setInterval(() => {
+    const p = r.peers().find(q => !q.sameTab);
+    const me = r.peers().find(q => q.sameTab);
+    if (!p || !me) return;
+    clearInterval(t);
+    NET.match = r; NET.partner = p.peer; NET.remote = null; NET.seen = false; NET.miss = 0; NET.joinAt = Date.now();
+    NET.lastIn = 0; NET.outHits = []; NET.koR = -1; NET.rm = 0; NET.mn = 0; NET.left = false;
+    hideAll();
+    G.F[0].name = G.F[1].name = '';
+    startMatch('online', me.peer < p.peer ? 0 : 1);
+    G.F[G.me].name = myName; G.F[1 - G.me].name = 'Opponent';
+  }, 300);
 }
 function syncRemote(R) {
   R.t++; if (R.flash > 0) R.flash--; if (R.hs > 0) R.hs--; R.sq *= 0.82; if (R.comboT > 0) R.comboT--;
@@ -1084,6 +1122,7 @@ function opponentLeft() {
   NET.left = true;
   if (G.phase === 'over') { const b = $('overBtns').querySelector('[data-act="rematch"]'); if (b) { b.disabled = true; b.textContent = 'Opponent left'; } return; }
   G.phase = 'over'; G.pt = 0;
+  if (CUP) { showOver('Opponent left', 'Claim the win, or go back and let an admin sort it out', `${G.wins[G.me]} – ${G.wins[1 - G.me]}`, [['cupforfeit', 'Claim forfeit win', true], ['cupexit', 'Back to bracket']]); return; }
   showOver('Opponent left', 'Victory by forfeit', `${G.wins[G.me]} – ${G.wins[1 - G.me]}`, [['find', 'Find new match', true], ['bot', 'Fight the bot'], ['menu', 'Menu']]);
 }
 
@@ -1103,11 +1142,27 @@ function goSearch() {
 function startBot() {
   leaveMatch(); hideAll(); $('quitBtn').hidden = false; setQ('bot'); startMatch('bot', 0);
 }
+function startLocal() {
+  leaveMatch(); hideAll(); $('quitBtn').hidden = false; setQ('bot'); startMatch('local', 0);
+}
 function matchOver() {
   G.phase = 'over'; G.pt = 0;
   if (G.mode === 'demo') return;
+  if (G.mode === 'local') {
+    const a = G.wins[0], b = G.wins[1];
+    showOver(a > b ? 'Player 1 wins' : b > a ? 'Player 2 wins' : 'Draw', 'Split screen', `${a} – ${b}`, [['localagain', 'Rematch', true], ['menu', 'Menu']]);
+    return;
+  }
   const my = G.wins[G.me], th = G.wins[1 - G.me];
-  if (my > th) bbReward('match');
+  if (CUP) {
+    if (my === th) { showOver('Draw', 'Fight again to settle it', `${my} – ${th}`, [['rematch', 'Rematch', true]]); return; }
+    cupResult(my > th);
+    showOver(my > th ? 'Victory' : 'Defeat', 'Result sent to the bracket', `${my} – ${th}`, [['cupexit', 'Back to bracket', true]]);
+    return;
+  }
+  if (my > th && G.mode === 'bot') { bbScore(th); }
+  if (my > th && G.mode === 'online') bbReward('match');
+  if (my > th && G.mode === 'bot') bbReward('match');
   const title = my > th ? 'Victory' : my < th ? 'Defeat' : 'Draw';
   const opp = G.F[1 - G.me].name || 'Opponent';
   if (G.mode === 'bot') showOver(title, 'vs ' + opp, `${my} – ${th}`, [['again', 'Fight again', true], ['find', 'Find online match'], ['menu', 'Menu']]);
@@ -1127,11 +1182,15 @@ $('overBtns').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; sfx('ui');
   const act = b.dataset.act;
   if (act === 'again') { hideAll(); startMatch('bot', 0); }
+  else if (act === 'localagain') { hideAll(); startMatch('local', 0); }
+  else if (act === 'cupexit') { try { window.parent.postMessage({ type: 'bb-cup-exit', game: 'dusk-duel' }, '*'); } catch (e) {} }
+  else if (act === 'cupforfeit') { cupResult(true); showOver('Victory', 'Forfeit claimed. Result sent to the bracket', '', [['cupexit', 'Back to bracket', true]]); }
   else if (act === 'find') goSearch();
   else if (act === 'bot') startBot();
   else if (act === 'menu') showMenu();
   else if (act === 'rematch') { NET.rm = NET.mn + 1; b.disabled = true; b.textContent = 'Waiting for opponent…'; }
 });
+$('localBtn').addEventListener('click', () => { audioInit(); sfx('ui'); startLocal(); });
 $('findBtn').addEventListener('click', () => { audioInit(); sfx('ui'); goSearch(); });
 $('botBtn').addEventListener('click', () => { audioInit(); sfx('ui'); startBot(); });
 $('searchBot').addEventListener('click', () => { audioInit(); sfx('ui'); startBot(); });
@@ -1148,15 +1207,24 @@ nameIn.addEventListener('input', () => { myName = Moderation.clean(nameIn.value.
 
 // ---------- input ----------
 const KEYMAP = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyW: 'u', ArrowUp: 'u', Space: 'u', KeyS: 'd', ArrowDown: 'd', KeyJ: 'j', KeyZ: 'j', KeyK: 'k', KeyX: 'k', KeyL: 's', KeyC: 's' };
+const KEYS_P1 = { KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd', KeyF: 'j', KeyG: 'k', KeyH: 's' };
+const KEYS_P2 = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', Comma: 'j', Numpad1: 'j', Period: 'k', Numpad2: 'k', Slash: 's', Numpad3: 's' };
 window.addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
+  if (G.mode === 'local') {
+    const a = KEYS_P1[e.code], b = KEYS_P2[e.code]; audioInit();
+    if (a || b || e.code === 'Space') e.preventDefault();
+    if (a) held[a] = 1;
+    if (b) held2[b] = 1;
+    return;
+  }
   const k = KEYMAP[e.code]; audioInit();
   if (!k) return;
   if (G.mode !== 'demo' && (e.code === 'Space' || e.code.startsWith('Arrow'))) e.preventDefault();
   held[k] = 1;
 });
-window.addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) held[k] = 0; });
-window.addEventListener('blur', () => { for (const k in held) held[k] = 0; });
+window.addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) held[k] = 0; const a = KEYS_P1[e.code], b = KEYS_P2[e.code]; if (a) held[a] = 0; if (b) held2[b] = 0; });
+window.addEventListener('blur', () => { for (const k in held) { held[k] = 0; held2[k] = 0; } });
 if (window.matchMedia && matchMedia('(pointer: coarse)').matches) $('touch').hidden = false;
 for (const b of document.querySelectorAll('#touch button')) {
   const k = b.dataset.k;
@@ -1342,7 +1410,7 @@ function drawHUD() {
     const g = ctx.createLinearGradient(0, 0, 0, 22); g.addColorStop(0, '#ffffff'); g.addColorStop(0.2, F.col); g.addColorStop(1, F.colD);
     skewBar(x, y, 370, 22, F.hp / 100, low ? '#ffffff' : g, right);
     ctx.font = '600 15px "Chakra Petch", system-ui, sans-serif'; ctx.textBaseline = 'top'; ctx.fillStyle = '#f6e8d6';
-    const you = (G.mode !== 'demo' && i === G.me) ? '  · YOU' : '';
+    const you = (G.mode !== 'demo' && G.mode !== 'local' && i === G.me) ? '  · YOU' : '';
     ctx.textAlign = right ? 'right' : 'left';
     ctx.fillText((F.name || '').toUpperCase() + you, right ? x + 370 : x, y + 30);
     // round pips
@@ -1392,7 +1460,7 @@ function drawHUD() {
   const secs = Math.ceil(G.timer / 60); ctx.fillStyle = secs <= 10 && G.phase === 'fight' ? '#ff8a5c' : '#f6e8d6';
   ctx.fillText(String(secs), W / 2, 40);
   ctx.font = '600 11px "Chakra Petch", system-ui, sans-serif'; ctx.fillStyle = 'rgba(246,232,214,.6)';
-  ctx.fillText(G.mode === 'online' ? 'LIVE MATCH' : 'VS BOT', W / 2, 88);
+  ctx.fillText(CUP ? 'WORLD CUP MATCH' : G.mode === 'online' ? 'LIVE MATCH' : G.mode === 'local' ? 'SPLIT SCREEN' : 'VS BOT', W / 2, 88);
 }
 function drawAnn() {
   const A = G.ann; if (!A || A.t > A.dur) return;
@@ -1471,7 +1539,7 @@ fit();
 if (window.ResizeObserver) new ResizeObserver(fit).observe($('app'));
 if (document.fonts && document.fonts.load) { document.fonts.load('40px "Dela Gothic One"').catch(() => {}); document.fonts.load('600 15px "Chakra Petch"').catch(() => {}); }
 startMatch('demo');
-requestAnimationFrame(frame);netInit();
+requestAnimationFrame(frame);netInit().then(() => { if (CUP) beginCup(); });
 })();
 </script>
 

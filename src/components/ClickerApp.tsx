@@ -20,6 +20,7 @@ import {
   Ticket,
   KeyRound,
   Newspaper,
+  Swords,
   Trophy,
   MousePointerClick,
 } from "lucide-react";
@@ -31,6 +32,7 @@ import GamesPanel from "@/components/GamesPanel";
 import LotteryPanel from "@/components/LotteryPanel";
 import FamePanel from "@/components/FamePanel";
 import DevLogPanel from "@/components/DevLogPanel";
+import WorldCupPanel, { WorldCupBanner } from "@/components/WorldCupPanel";
 import SendClicks from "@/components/SendClicks";
 import PlaytestApply, { PlaytestButton } from "@/components/PlaytestApply";
 import PlaytestAdmin from "@/components/PlaytestAdmin";
@@ -132,7 +134,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [sendTo, setSendTo] = useState("");
-  const [section, setSection] = useState<"game" | "casino" | "games" | "canvas" | "lottery" | "fame" | "devlog">("game");
+  const [section, setSection] = useState<"game" | "casino" | "games" | "canvas" | "lottery" | "fame" | "cup" | "devlog">("game");
   const [captchaOpen, setCaptchaOpen] = useState(false);
   const [captchaQuestion, setCaptchaQuestion] = useState<{
     a: number;
@@ -945,6 +947,8 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
         </div>
       ) : null}
 
+      {section !== "cup" ? <WorldCupBanner onOpen={() => setSection("cup")} /> : null}
+
       <nav className="mt-6 flex flex-wrap gap-2" aria-label="Sections">
         {([
           ["game", "The Button", MousePointerClick],
@@ -953,6 +957,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
           ["canvas", "Canvas", Paintbrush],
           ["lottery", "Lottery", Ticket],
           ["fame", "Wall of Fame", Trophy],
+          ["cup", "World Cup", Swords],
           ["devlog", "Dev Log", Newspaper],
         ] as const).map(([id, label, Icon]) => (
           <button
@@ -984,6 +989,10 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
       ) : section === "devlog" ? (
         <div className="mt-6">
           <DevLogPanel />
+        </div>
+      ) : section === "cup" ? (
+        <div className="mt-6">
+          <WorldCupPanel player={player} isAdmin={isAdmin} access={playtest.access || isAdmin} />
         </div>
       ) : section === "fame" ? (
         <div className="mt-6">
