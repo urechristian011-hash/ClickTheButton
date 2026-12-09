@@ -18,11 +18,13 @@ import {
   Gamepad2,
   Paintbrush,
   Ticket,
+  KeyRound,
   Newspaper,
   Trophy,
   MousePointerClick,
 } from "lucide-react";
 import AuthForm from "@/components/AuthForm";
+import ChangePassword from "@/components/ChangePassword";
 import CanvasPanel from "@/components/CanvasPanel";
 import CasinoPanel from "@/components/CasinoPanel";
 import GamesPanel from "@/components/GamesPanel";
@@ -66,6 +68,8 @@ const INBOX_POLL_MS = 4000;
 const STABILITY_BAND_CPS = 4;
 const STABILITY_DURATION_MS = 60 * 1000;
 const STABILITY_MIN_CPS = 1;
+
+const SIGNED_OUT_ELSEWHERE = "You were signed out: this account was opened on another device (or its password was changed). Only one device can be signed in at a time.";
 
 const numberFormat = new Intl.NumberFormat("en-US");
 
@@ -178,7 +182,13 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
     playerRef.current = player;
   }, [player]);
 
-  const forget = useCallback(() => {
+  const [signedOutNote, setSignedOutNote] = useState<string | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+
+  // `note` explains an involuntary sign-out; the log-out button passes a click event instead, which is ignored
+  const forget = useCallback((note?: unknown) => {
+    setSignedOutNote(typeof note === "string" ? note : null);
+    setPasswordOpen(false);
     window.localStorage.removeItem(STORAGE_KEY);
     pendingRef.current = 0;
     setPlayer(null);
@@ -207,7 +217,8 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
         const url = playerId
           ? `/api/leaderboard?playerId=${encodeURIComponent(playerId)}`
           : "/api/leaderboard";
-        const res = await fetch(url, { cache: "no-store" });
+        const secret = playerId ? playerRef.current?.secret : undefined;
+        const res = await fetch(url, { cache: "no-store", headers: secret ? { "x-player-secret": secret } : undefined });
         if (!res.ok) {
           setLive(false);
           return;
@@ -218,6 +229,8 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
         if (playerId) {
           if (!data.you) {
             forget();
+          } else if (data.sessionOk === false) {
+            forget(SIGNED_OUT_ELSEWHERE); // somebody logged in on another device
           } else {
             const confirmed = data.you.clicks;
             if (typeof data.you.squares === "number") applySquares(data.you.squares, data.you.boost);
@@ -298,7 +311,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
       });
 
       if (res.status === 401) {
-        forget();
+        forget(SIGNED_OUT_ELSEWHERE);
         return;
       }
       if (!res.ok) {
@@ -565,6 +578,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
   const handleJoined = useCallback(
     (joined: StoredPlayer, clicks: number) => {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(joined));
+      setSignedOutNote(null);
       setPlayer(joined);
       playerRef.current = joined;
       setMyClicks(clicks);
@@ -886,6 +900,17 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
             )}
             Sound
           </button>
+          {player ? (
+            <button
+              type="button"
+              onClick={() => setPasswordOpen(true)}
+              title="Change password"
+              className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-slate-400" aria-hidden />
+              Password
+            </button>
+          ) : null}
           {player ? (
             <button
               type="button"
@@ -1257,7 +1282,23 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
         {POLL_MS / 1000}s
       </footer>
 
-      {hydrated && !player ? <AuthForm onAuthed={handleJoined} /> : null}
+      {hydrated && !player ? <AuthForm onAuthed={handleJoined} notice={signedOutNote} /> : null}
+      {player && passwordOpen ? (
+        <ChangePassword
+          player={player}
+          onClose={() => setPasswordOpen(false)}
+          onChanged={(secret) => {
+            const updated = { ...player, secret };
+            try {
+              window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+            } catch {
+              // storage unavailable: the in-memory secret still works for this visit
+            }
+            playerRef.current = updated;
+            setPlayer(updated);
+          }}
+        />
+      ) : null}
 
       {captchaOpen && captchaQuestion ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05061a]/80 p-4 backdrop-blur-md">

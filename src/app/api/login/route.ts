@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { players } from "@/db/schema";
 import { verifyPassword } from "@/lib/auth";
+import { startSession, type SessionDb } from "@/lib/session";
 import { describeDbError, statusForDbError, withDbRetry } from "@/lib/db-retry";
 
 export const dynamic = "force-dynamic";
@@ -53,10 +54,12 @@ export async function POST(request: Request) {
       return Response.json({ error: "Wrong name or password." }, { status: 401 });
     }
 
+    // one device per account: a new secret signs every other device out
+    const secret = await withDbRetry(() => startSession(db as unknown as SessionDb, player.id));
     return Response.json(
       {
         id: player.id,
-        secret: player.secret,
+        secret,
         name: player.name,
         emoji: player.emoji,
         clicks: player.clicks,

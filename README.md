@@ -356,6 +356,12 @@ Sending clicks has no maximum or daily cap, and casino bets have no maximum: bla
 
 `src/instrumentation.ts` runs `ensureSchema()` (`src/db/ensure.ts`, all idempotent) once whenever the Node server starts, so a deployed database gets new tables, the 64-bit balance columns and one-off cleanups (like the ticket-cap refund) without anyone running a command. The same repair still runs on demand when a query hits a missing table or column.
 
+## One device per account, and changing your password
+
+The browser holds a per-account `secret` that every request carries. **Logging in writes a brand-new secret** (`startSession` in `src/lib/session.ts`), so any other device still holding the old one is refused with 401 and goes back to the login screen with a note saying why. Idle devices find out within one leaderboard poll, because the poll sends the secret in an `x-player-secret` header and the response says `sessionOk: false`. (Signing up creates the first secret; reloading a page on the same device keeps working, because it still holds the current secret.)
+
+**Change password:** the *Password* button in the header opens a dialog (`src/components/ChangePassword.tsx`) that asks for the current password and the new one twice. `POST /api/password` needs the device's secret *and* the current password, enforces the same 6 to 100 characters as sign-up, refuses a password identical to the current one, stores a fresh salted hash and replaces the secret, so every other device is signed out while the device that changed it stays signed in. Wrong current passwords are limited to 5 per 15 minutes per account (counted per server instance, so best effort on serverless hosting). Tests: `npm run test:session`.
+
 ## Message filter
 
 Inappropriate words are caught by `src/lib/moderation/filter.js` (plain JavaScript with no dependencies, so the server and the browser games share it). It copes with spaces or punctuation between the letters ("f u c k", "f.u.c.k", "f - u - c - k"), words split in two ("fa ggot"), stretched letters, look-alike characters (`sh1t`, `$hit`, `@$$`, fullwidth, accented, Cyrillic and Greek twins), zero-width characters, masked letters (`f*ck`), swapped, dropped or respelled letters ("fcuk", "phuck", "biatch", "bastad") and ALL CAPS, while leaving ordinary words that merely contain a bad word ("class", "Scunthorpe", "cockpit", "assassin") alone. The word lists inside are stored ROT13-encoded so the file isn't full of slurs.

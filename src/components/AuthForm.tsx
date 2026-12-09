@@ -8,10 +8,12 @@ type Mode = "signup" | "login";
 
 type Props = {
   onAuthed: (player: StoredPlayer, clicks: number) => void;
+  /** Why the player is back here (e.g. signed out because another device logged in). */
+  notice?: string | null;
 };
 
-export default function AuthForm({ onAuthed }: Props) {
-  const [mode, setMode] = useState<Mode>("signup");
+export default function AuthForm({ onAuthed, notice }: Props) {
+  const [mode, setMode] = useState<Mode>(notice ? "login" : "signup");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -203,6 +205,12 @@ export default function AuthForm({ onAuthed }: Props) {
               ))}
             </div>
           </>
+        ) : null}
+
+        {notice ? (
+          <p role="status" className="mt-4 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+            {notice}
+          </p>
         ) : null}
 
         {error ? (

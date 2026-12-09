@@ -19,6 +19,7 @@
     "test:games": "tsx tests/games/rewards.test.ts",
     "test:games:db": "tsx tests/games/rewards.db.test.ts",
     "test:playtest": "tsx tests/playtest/playtest.db.test.ts",
+    "test:session": "tsx tests/auth/session.db.test.ts",
     "test:moderation": "tsx tests/moderation/filter.test.ts && tsx tests/moderation/scrub.db.test.ts",
     "moderation:sync": "node scripts/sync-moderation.mjs",
     "moderation:scrub": "tsx scripts/scrub-past.ts",

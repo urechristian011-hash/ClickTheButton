@@ -5,6 +5,8 @@ export type DevLogEntry = { date: string | null /* null = shipped before the log
 export const REPO_URL = "https://github.com/urechristian011-hash/ClickTheButton";
 
 export const DEV_LOG: DevLogEntry[] = [
+  { date: "2026-12-08", kind: "new", text: "One device per account: logging in on a new device signs you out everywhere else, with a note explaining why." },
+  { date: "2026-12-08", kind: "new", text: "You can now change your password: use the new Password button at the top. It signs your other devices out." },
   { date: "2026-12-06", kind: "new", text: "New message filter: inappropriate words are blocked in player names and club names, and starred out in gift notes, messages to the admins and Among C, Dusk Duel and Dustline Tanks chat and names. It still catches spaced-out letters, look-alike characters and small misspellings." },
   { date: "2026-12-06", kind: "fix", text: "Past messages were checked too: names and club names that broke the rules were replaced and the owners were told, and old gift notes and messages were cleaned up." },
   { date: "2026-12-03", kind: "new", text: "Both lotteries now cap you at 25 tickets per draw." },

@@ -22,6 +22,8 @@ export type YouEntry = {
 export const LEADERBOARD_PAGE_SIZE = 25;
 
 export type LeaderboardPayload = {
+  /** Only present when the request carried this device's secret: false means another device has taken over the account. */
+  sessionOk?: boolean;
   entries: LeaderboardEntry[];
   totalClicks: number;
   totalPlayers: number;
