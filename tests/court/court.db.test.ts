@@ -199,7 +199,7 @@ async function main() {
   assert(/no orders|how to rule/.test((await real.view(bob, false)).mine.find((x) => x.id === rj)!.transcript.at(-1)!.body));
   await real.rest(ann, rj); await real.rest(bob, rj);
   const fin = (await real.view(ann, false)).mine.find((x) => x.id === rj)!;
-  assert.equal(fin.status, "decided"); assert.equal(fin.verdict, "plaintiff"); assert(/Ruling for Ann/.test(fin.ruling!));
+  assert.equal(fin.status, "decided"); assert.equal(fin.verdict, "plaintiff"); assert(/finds (clearly|narrowly) for Ann/.test(fin.ruling!));
 
   // ---- nothing is lost to the DB cascade rules: removing a player removes their cases
   await db.execute(sql`delete from players where id = ${cy}`);

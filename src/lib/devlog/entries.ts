@@ -5,6 +5,7 @@ export type DevLogEntry = { date: string | null /* null = shipped before the log
 export const REPO_URL = "https://github.com/urechristian011-hash/ClickTheButton";
 
 export const DEV_LOG: DevLogEntry[] = [
+  { date: "2026-12-09", kind: "new", text: "A much smarter Judge Button: it now catches spelling tricks and typos, understands \"not\" (no proof, not my fault), spots contradictions (\"Tuesday\" then \"Thursday\"), notices what both sides agree on, cross-examines you with the question that matters most, and writes a fuller ruling." },
   { date: "2026-12-09", kind: "new", text: "The Big Button Court is open (new Court tab). File a grievance against another player: an admin approves it and sets a court fee, both sides pay it, and Judge Button hears each side's arguments and rules. It rewards proof, specifics and clear reasoning, and marks you down for admitting fault, repeating yourself, flattery, threats and trying to give it orders. Rulings go on a public docket." },
   { date: "2026-12-08", kind: "news", text: "ANNOUNCEMENT: the Dusk Duel World Cup starts Thursday, December 17 at 4:30 PM Mountain Time. A single-elimination tournament opens in the new World Cup tab: sign up there before it starts." },
   { date: "2026-12-08", kind: "new", text: "World Cup seeding: your best Dusk Duel score against the bot before the start sets your seed. Higher scores get higher seeds and softer early opponents. Faster, cleaner wins score more." },
