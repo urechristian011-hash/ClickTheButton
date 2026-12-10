@@ -308,9 +308,11 @@ Every wall square you own makes each of your clicks worth **0.001 more** (click 
 
 Each game has its own looping background song from `public/games/music/` (128 kbps): Dusk Duel plays "Pixel Adventure" and Dustline Tanks plays "Coin Collectors". Fret Rush plays its own songs, so it gets no extra background music. The song starts when you open the game and stops when you go back to the game list.
 
-## No ads
+## Ads (Google AdSense only)
 
-All ads are gone: the Adsterra banners, the "Support us" sponsor link and the watch-an-ad ×2 boost were removed. The `boost_until` / `boost_pending_at` columns still exist in the schema (harmless, unused) so older databases keep working.
+The site loads one script: Google AdSense auto ads for publisher `ca-pub-3730597590116065`, in the `<head>` of `src/app/layout.tsx` (delete that `<script>` tag to turn ads off). Where ads appear is controlled in your AdSense account (Ads → Auto ads), and AdSense needs the site approved there first. Everything below describes the older ad networks, which stay gone:
+
+All the old ads are gone: the Adsterra banners, the "Support us" sponsor link and the watch-an-ad ×2 boost were removed. The `boost_until` / `boost_pending_at` columns still exist in the schema (harmless, unused) so older databases keep working.
 
 `public/sw.js` is a **service-worker kill switch**. An ad network's service worker (the `3nbf4.com` one) can stay installed in visitors' browsers after the ads are removed and keep opening pop-ups. Browsers re-check a registered worker's URL, so serving this file at `/sw.js` makes any such worker unregister itself, clear its caches and reload the tab. Don't put your own copy of the ad `sw.js` in `public/`, and leave this one in place for a few weeks.
 

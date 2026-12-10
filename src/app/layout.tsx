@@ -15,6 +15,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        {/* Google AdSense (publisher ca-pub-3730597590116065): loads the auto-ads script. Remove this tag to turn ads off. */}
+        <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3730597590116065" crossOrigin="anonymous" />
+      </head>
       <body className="min-h-dvh text-slate-100 antialiased">
         {/* The hidden message below is a real HTML comment in the page source (React can't emit bare comments). */}
         <div hidden dangerouslySetInnerHTML={{ __html: "<!-- congratulations for finding this message! message an admin and include this keyword: clickerclicker -->" }} />
