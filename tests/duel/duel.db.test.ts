@@ -62,7 +62,7 @@ async function main() {
   assert.equal(before.status, "open"); assert.equal(before.startsAt, CUP_START_MS); assert.equal(before.entrants, 0);
   await duel.register(f); await duel.register(d); await duel.register(e); await duel.register(c); await duel.register(b); await duel.register(a);
   await duel.register(a); // idempotent
-  await duel.unregister(f); await duel.register(f);
+  await duel.unregister(f); now += 1000; await duel.register(f);
   const open = await duel.cup(a);
   assert.equal(open.entrants, 6);
   assert.deepEqual(open.field.map((x) => x.name), ["Bob", "Ann", "Ed", "Cy", "Di", "Flo"], "provisional field is in seed order; ties by who signed up first");

@@ -21,6 +21,7 @@ import {
   KeyRound,
   Newspaper,
   Swords,
+  Scale,
   Trophy,
   MousePointerClick,
 } from "lucide-react";
@@ -32,6 +33,7 @@ import GamesPanel from "@/components/GamesPanel";
 import LotteryPanel from "@/components/LotteryPanel";
 import FamePanel from "@/components/FamePanel";
 import DevLogPanel from "@/components/DevLogPanel";
+import CourtPanel from "@/components/CourtPanel";
 import WorldCupPanel, { WorldCupBanner } from "@/components/WorldCupPanel";
 import SendClicks from "@/components/SendClicks";
 import PlaytestApply, { PlaytestButton } from "@/components/PlaytestApply";
@@ -134,7 +136,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [sendTo, setSendTo] = useState("");
-  const [section, setSection] = useState<"game" | "casino" | "games" | "canvas" | "lottery" | "fame" | "cup" | "devlog">("game");
+  const [section, setSection] = useState<"game" | "casino" | "games" | "canvas" | "lottery" | "fame" | "cup" | "court" | "devlog">("game");
   const [captchaOpen, setCaptchaOpen] = useState(false);
   const [captchaQuestion, setCaptchaQuestion] = useState<{
     a: number;
@@ -958,6 +960,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
           ["lottery", "Lottery", Ticket],
           ["fame", "Wall of Fame", Trophy],
           ["cup", "World Cup", Swords],
+          ["court", "Court", Scale],
           ["devlog", "Dev Log", Newspaper],
         ] as const).map(([id, label, Icon]) => (
           <button
@@ -989,6 +992,10 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
       ) : section === "devlog" ? (
         <div className="mt-6">
           <DevLogPanel />
+        </div>
+      ) : section === "court" ? (
+        <div className="mt-6">
+          <CourtPanel player={player} isAdmin={isAdmin} balance={myClicks} onBalance={onBalanceSync} />
         </div>
       ) : section === "cup" ? (
         <div className="mt-6">

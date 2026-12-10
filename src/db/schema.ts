@@ -396,3 +396,36 @@ export const duelMatches = pgTable(
   },
   (t) => [unique("duel_matches_round_slot").on(t.round, t.slot)],
 );
+
+/** Big Button Court: a grievance one player files against another. */
+export const courtCases = pgTable("court_cases", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  plaintiffId: uuid("plaintiff_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  defendantId: uuid("defendant_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  grievance: text("grievance").notNull(),
+  status: text("status").notNull().default("pending"),
+  fee: bigint("fee", { mode: "number" }),
+  adminNote: text("admin_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  plaintiffPaidAt: timestamp("plaintiff_paid_at", { withTimezone: true }),
+  defendantPaidAt: timestamp("defendant_paid_at", { withTimezone: true }),
+  hearingAt: timestamp("hearing_at", { withTimezone: true }),
+  pUsed: integer("p_used").notNull().default(0),
+  dUsed: integer("d_used").notNull().default(0),
+  pRested: boolean("p_rested").notNull().default(false),
+  dRested: boolean("d_rested").notNull().default(false),
+  verdict: text("verdict"),
+  ruling: text("ruling"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  busyAt: timestamp("busy_at", { withTimezone: true }),
+});
+
+export const courtMessages = pgTable("court_messages", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  caseId: uuid("case_id").notNull().references(() => courtCases.id, { onDelete: "cascade" }),
+  role: text("role").notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
