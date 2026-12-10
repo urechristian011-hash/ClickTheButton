@@ -31,7 +31,7 @@
     "test:amongc": "tsx tests/amongc/lockstep.test.ts",
     "test:support": "tsx tests/playtest/support.db.test.ts",
     "test:duel": "tsx tests/duel/duel.db.test.ts",
-    "test:court": "tsx tests/court/judge.test.ts && tsx tests/court/court.db.test.ts"
+    "test:court": "tsx tests/court/rulejudge.test.ts && tsx tests/court/judge.test.ts && tsx tests/court/court.db.test.ts"
   },
   "dependencies": {
     "dotenv": "17.3.1",

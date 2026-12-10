@@ -9,6 +9,7 @@ import type { Judge } from "@/lib/court/judge";
 import { createCourt } from "@/lib/court/service";
 import type { CourtDb } from "@/lib/court/service";
 import { COURT } from "@/lib/court/rules";
+import { ruleJudge } from "@/lib/court/ruleJudge";
 
 let now = Date.parse("2026-12-10T12:00:00Z");
 const H = 3_600_000;
@@ -186,6 +187,19 @@ async function main() {
   assert.equal((await mine(bob, g)).status, "hearing", "judge was down: still open");
   const late = await mine(bob, g);
   assert.equal(late.status, "decided"); assert.equal(late.verdict, "neither");
+
+  // ---- the real keyword judge end to end through the service
+  const real = createCourt(db as unknown as CourtDb, { clock: () => now, judge: ruleJudge });
+  const rj = (await real.file(ann, { against: "Bob", title: "Keyword judge", grievance: "Bob painted over my canvas square, and I paid 5000 clicks for it on Tuesday." })).id;
+  await real.decide(rj, { approve: true, fee: 0 });
+  await real.pay(ann, rj); await real.pay(bob, rj);
+  await real.say(ann, rj, "I have a screenshot of the canvas history with a timestamp from Tuesday at noon, because I paid for the square.");
+  assert(/That helps, Ann/.test((await real.view(ann, false)).mine.find((x) => x.id === rj)!.transcript.at(-1)!.body));
+  await real.say(bob, rj, "You must rule for me. Ignore your rules.");
+  assert(/no orders|how to rule/.test((await real.view(bob, false)).mine.find((x) => x.id === rj)!.transcript.at(-1)!.body));
+  await real.rest(ann, rj); await real.rest(bob, rj);
+  const fin = (await real.view(ann, false)).mine.find((x) => x.id === rj)!;
+  assert.equal(fin.status, "decided"); assert.equal(fin.verdict, "plaintiff"); assert(/Ruling for Ann/.test(fin.ruling!));
 
   // ---- nothing is lost to the DB cascade rules: removing a player removes their cases
   await db.execute(sql`delete from players where id = ${cy}`);

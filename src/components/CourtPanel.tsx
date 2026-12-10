@@ -205,11 +205,11 @@ export default function CourtPanel({ player, isAdmin, onBalance }: Props) {
           <li>File a grievance against another player.</li>
           <li>An admin reads it and either accepts it, setting a court fee, or turns it away.</li>
           <li>Both sides pay the fee (the plaintiff within 72 hours, the defendant within 48). Fees are spent for good.</li>
-          <li>Judge Button, an AI, hears you both. Each side gets {COURT.statements} statements to convince it. Facts and fairness persuade it; flattery, threats and giving it orders don&apos;t.</li>
+          <li>Judge Button, the court&apos;s own judge, hears you both. Each side gets {COURT.statements} statements to convince it. It rewards proof (screenshots, logs, witnesses), specifics (what, when, how much) and clear reasoning, and it marks you down for admitting fault, repeating yourself, flattery, threats, insults and trying to give it orders.</li>
           <li>When both sides are done (or after 24 hours) the judge rules, and the ruling goes on the public docket.</li>
         </ol>
-        <p className="mt-3 text-xs text-slate-400">The judge only knows what you tell it, and it can get things wrong. Its ruling is for fun and bragging rights: it doesn&apos;t move clicks around.</p>
-        {view && !view.judgeReady && isAdmin ? <p className="mt-2 text-sm text-amber-200">The AI key isn&apos;t set (AI_GATEWAY_API_KEY), so hearings can&apos;t run yet.</p> : null}
+        <p className="mt-3 text-xs text-slate-400">The judge only knows what you tell it, and it judges by keywords and detail, so it can get things wrong. Its ruling is for fun and bragging rights: it doesn&apos;t move clicks around.</p>
+        {view && !view.judgeReady && isAdmin ? <p className="mt-2 text-sm text-amber-200">The AI judge is switched on (COURT_JUDGE=ai) but AI_GATEWAY_API_KEY is missing, so hearings can&apos;t run.</p> : null}
       </section>
 
       {!player ? <p className="text-sm text-slate-300">Log in to use the court.</p> : (
