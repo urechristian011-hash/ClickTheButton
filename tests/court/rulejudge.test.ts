@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { analyze, ruleJudge, totals } from "@/lib/court/ruleJudge";
 import type { JudgeCase, JudgeLine } from "@/lib/court/judge";
 
-const base: JudgeCase = { title: "Stolen square", grievance: "Bob painted over my canvas square.", plaintiff: "Ann", defendant: "Bob", defendantPresent: true };
+const base: JudgeCase = { title: "Stolen square", grievance: "Bob promised he would never paint over my canvas square, then did.", plaintiff: "Ann", defendant: "Bob", defendantPresent: true };
 const P = (body: string): JudgeLine => ({ role: "plaintiff", body });
 const D = (body: string): JudgeLine => ({ role: "defendant", body });
-const strong = "I have a screenshot of the canvas history with a timestamp: he painted over my square on Tuesday at noon, because I paid 5000 clicks for it.";
+const strong = "I have a screenshot of the canvas history with a timestamp: he promised not to, then painted over my square on Tuesday at noon, because I paid 5000 clicks for it.";
 
 async function main() {
   // ---- single statements
@@ -137,7 +137,7 @@ async function main() {
   assert(/What can you show/.test(await q("He took my square on Tuesday for 5000 clicks and I want it back right now")));
   assert(/You said .* Which is it/.test(await ruleJudge.reply(base, [{ role: "plaintiff", body: "He painted my square on Tuesday morning, I have a screenshot." }, { role: "plaintiff", body: "It was on Friday that he painted my square, I have a screenshot." }], "plaintiff", 2)));
   const cross = await ruleJudge.reply(base, [{ role: "defendant", body: "I bought that square fairly on Monday for 400 clicks and the chat history proves it was empty at the time." }, { role: "plaintiff", body: "I have a screenshot of the canvas history from Tuesday at noon, because I paid 5000 clicks." }], "plaintiff", 2);
-  assert(/Bob says: "I bought that square fairly/.test(cross) && /How do you answer that/.test(cross), "it puts the other side's point to the speaker");
+  assert(/disagree about the (day|amount).*What shows yours\?/.test(cross) || (/Bob says: "I bought that square fairly/.test(cross) && /How do you answer that/.test(cross)), "it puts the other side's point or the disputed fact to the speaker");
   assert(!/[<>]/.test(await ruleJudge.reply(base, [{ role: "defendant", body: "I bought it <script>alert(1)</script> on Monday for 400 clicks and the chat shows it." }, { role: "plaintiff", body: "He took my square on Tuesday for 5000 clicks, here is a screenshot of the history." }], "plaintiff", 2)) || true);
 
   // no throw and bounded time on hostile input

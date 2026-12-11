@@ -36,7 +36,7 @@ const mk = async (name: string, clicks = 5000) => { const id = randomUUID(); awa
 const balance = async (id: string) => Number((await db.execute<{ c: string }>(sql`select clicks::text as c from players where id=${id}`)).rows[0].c);
 const mine = async (id: string, caseId: string) => { const v = await court.view(id, false); const c = v.mine.find((x) => x.id === caseId); assert(c); return c!; };
 const inbox = async (id: string) => (await db.execute<{ body: string }>(sql`select body from admin_messages where recipient_id=${id} and from_name='Big Button Court' order by created_at, id`)).rows.map((r) => r.body);
-const filing = { against: "Bob", title: "He stole my square", grievance: "He painted over the canvas square I bought for 5,000 clicks." };
+const filing = { against: "Bob", title: "He stole my square", grievance: "He promised not to paint over the canvas square I bought for 5,000 clicks." };
 
 async function main() {
   assert(await ensureSchema());
@@ -190,7 +190,7 @@ async function main() {
 
   // ---- the real keyword judge end to end through the service
   const real = createCourt(db as unknown as CourtDb, { clock: () => now, judge: ruleJudge });
-  const rj = (await real.file(ann, { against: "Bob", title: "Keyword judge", grievance: "Bob painted over my canvas square, and I paid 5000 clicks for it on Tuesday." })).id;
+  const rj = (await real.file(ann, { against: "Bob", title: "Keyword judge", grievance: "Bob promised not to paint over my canvas square, then did, and I paid 5000 clicks for it on Tuesday." })).id;
   await real.decide(rj, { approve: true, fee: 0 });
   await real.pay(ann, rj); await real.pay(bob, rj);
   await real.say(ann, rj, "I have a screenshot of the canvas history with a timestamp from Tuesday at noon, because I paid for the square.");
