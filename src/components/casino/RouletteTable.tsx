@@ -90,6 +90,7 @@ export default function RouletteTable({ view, now, balance, act }: Props) {
               <span key={i} className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-black text-white ${colorOf(n) === "red" ? "bg-rose-600" : colorOf(n) === "green" ? "bg-emerald-700" : "bg-slate-900"}`}>{n}</span>
             ))}
           </div>
+          {view.phase === "result" && (view as { note?: string }).note ? <p className="mt-2 text-center font-mono text-xs text-slate-500">{(view as { note?: string }).note}</p> : null}
           {view.phase === "result" && view.yourPayout !== null && view.yourStake + 0 >= 0 ? (
             <p className="mt-2 text-center text-sm font-black text-amber-200">Paid out {fmt.format(view.yourPayout)}</p>
           ) : null}

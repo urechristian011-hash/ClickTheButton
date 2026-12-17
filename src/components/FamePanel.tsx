@@ -6,6 +6,7 @@ import { BOOSTS } from "@/lib/fame/rules";
 import type { FameEntry, FamePayload } from "@/lib/fame/service";
 import type { StoredPlayer } from "@/lib/types";
 import { createPollGate } from "@/lib/pollGate";
+import { PuzzleDot } from "@/components/PuzzleBits";
 
 type Props = { player: StoredPlayer | null; isAdmin: boolean };
 
@@ -20,6 +21,7 @@ function Board({
   unit,
   me,
   empty,
+  trailer,
   isAdmin,
   onRemove,
 }: {
@@ -30,6 +32,7 @@ function Board({
   unit: string;
   me: string | null;
   empty: string;
+  trailer?: React.ReactNode;
   isAdmin: boolean;
   onRemove: (id: string, name: string) => void;
 }) {
@@ -69,6 +72,7 @@ function Board({
           ))}
         </ol>
       )}
+      {trailer}
     </section>
   );
 }
@@ -170,6 +174,7 @@ export default function FamePanel({ player, isAdmin }: Props) {
           empty="Nobody is ahead of the house yet."
           isAdmin={isAdmin}
           onRemove={remove}
+          trailer={<PuzzleDot player={player} />}
         />
       </div>
     </div>

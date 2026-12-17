@@ -111,6 +111,7 @@ function settle(s) {
   const result = s.result;
   const ledger = [];
   const rows = [];
+  const zero = [];
   for (const seat of Object.values(s.seats)) {
     const staked = stakeOf(seat);
     if (staked === 0) continue;
@@ -121,7 +122,10 @@ function settle(s) {
     }
     if (!seat.bot && payout > 0) ledger.push({ playerId: seat.id, delta: payout });
     rows.push({ id: seat.id, name: seat.name, emoji: seat.emoji, bot: seat.bot, staked, payout });
+    const keys = Object.keys(seat.bets);
+    if (!seat.bot && keys.length === 1 && keys[0] === "straight:0" && seat.bets[keys[0]] === ROULETTE_RULES.minBet) zero.push(seat.id);
   }
+  s.zero = zero;
   rows.sort((a, b) => b.payout - b.staked - (a.payout - a.staked));
   s.summary = rows.slice(0, 14);
   s.history.unshift(result);
@@ -264,6 +268,7 @@ export const rouletteEngine = {
       bots: bots(s).length,
       summary,
       yourPayout: s.phase === "result" && mine ? mine.payout : null,
+      zeroRound: s.phase === "result" && viewerId && Array.isArray(s.zero) && s.zero.includes(viewerId) ? s.round : null,
       limits: { minBet: ROULETTE_RULES.minBet, maxStake: ROULETTE_RULES.maxStake },
     };
   },

@@ -33,6 +33,7 @@ import GamesPanel from "@/components/GamesPanel";
 import LotteryPanel from "@/components/LotteryPanel";
 import FamePanel from "@/components/FamePanel";
 import DevLogPanel from "@/components/DevLogPanel";
+import { titleTick } from "@/lib/puzzle/client";
 import CourtPanel from "@/components/CourtPanel";
 import WorldCupPanel, { WorldCupBanner } from "@/components/WorldCupPanel";
 import SendClicks from "@/components/SendClicks";
@@ -543,6 +544,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
       if (!playerRef.current || captchaOpenRef.current) return;
 
       pendingRef.current += 1;
+      titleTick(playerRef.current);
       comboRef.current += 1;
       clickTimesRef.current.push(performance.now());
       carryRef.current += valueRef.current;
@@ -991,7 +993,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
         </div>
       ) : section === "devlog" ? (
         <div className="mt-6">
-          <DevLogPanel />
+          <DevLogPanel player={player} />
         </div>
       ) : section === "court" ? (
         <div className="mt-6">

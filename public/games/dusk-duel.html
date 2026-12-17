@@ -1543,4 +1543,30 @@ requestAnimationFrame(frame);netInit().then(() => { if (CUP) beginCup(); });
 })();
 </script>
 
+<script>
+(function () {
+  var seq = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], at = 0, t0 = 0, clue = null, busy = false;
+  function load() {
+    if (clue !== null || busy) return; busy = true;
+    try {
+      var p = JSON.parse(localStorage.getItem('big-button:player:v1') || 'null');
+      if (!p || !p.id || !p.secret) { busy = false; return; }
+      fetch('/api/puzzle', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playerId: p.id, secret: p.secret, k: 'duel' }) })
+        .then(function (r) { return r.ok ? r.json() : {}; }).then(function (c) { clue = typeof c.text === 'string' ? c.text : ''; }).catch(function () { clue = ''; });
+    } catch (e) { busy = false; }
+  }
+  window.addEventListener('keydown', function (e) {
+    var over = document.getElementById('over');
+    if (!over || over.hidden) { at = 0; return; }
+    load();
+    var now = Date.now();
+    if (at > 0 && now - t0 > 6000) at = 0;
+    if (e.code === seq[at] || e.key === seq[at]) { if (at === 0) t0 = now; at += 1; } else at = e.code === seq[0] ? 1 : 0;
+    if (at === seq.length) {
+      at = 0;
+      if (clue) { var el = document.getElementById('overSub'); if (el) { var old = el.textContent; el.textContent = clue; setTimeout(function () { el.textContent = old; }, 4000); } }
+    }
+  });
+})();
+</script>
 </body></html>

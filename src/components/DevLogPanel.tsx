@@ -1,7 +1,10 @@
 "use client";
 
 import { Bug, Megaphone, Newspaper, Sparkles } from "lucide-react";
-import { DEV_LOG, type DevLogKind } from "@/lib/devlog/entries";
+import { useEffect, useMemo, useState } from "react";
+import { DEV_LOG, type DevLogEntry, type DevLogKind } from "@/lib/devlog/entries";
+import { getClue } from "@/lib/puzzle/client";
+import type { StoredPlayer } from "@/lib/types";
 
 const KIND: Record<DevLogKind, { label: string; cls: string; Icon: typeof Bug }> = {
   new: { label: "New", cls: "border-emerald-300/40 bg-emerald-500/20 text-emerald-100", Icon: Sparkles },
@@ -16,7 +19,14 @@ function day(iso: string | null): string {
 }
 
 /** What changed, newest first: new updates, bug fixes and project news. */
-export default function DevLogPanel() {
+export default function DevLogPanel({ player }: { player?: StoredPlayer | null }) {
+  const [extra, setExtra] = useState<DevLogEntry[]>([]);
+  useEffect(() => {
+    let live = true;
+    void getClue(player ?? null, "devlog").then((c) => { if (live && Array.isArray(c.entries)) setExtra(c.entries as DevLogEntry[]); });
+    return () => { live = false; };
+  }, [player]);
+  const list = useMemo(() => [...DEV_LOG, ...extra].map((e, i) => ({ e, i })).sort((a, b) => (b.e.date ?? "").localeCompare(a.e.date ?? "") || a.i - b.i).map((x) => x.e), [extra]);
   return (
     <div className="space-y-5">
       <section className="rounded-3xl border border-indigo-300/25 bg-gradient-to-br from-indigo-500/15 via-fuchsia-500/10 to-sky-500/10 p-6">
@@ -24,7 +34,7 @@ export default function DevLogPanel() {
         <p className="mt-2 text-sm text-slate-200">New updates, bug fixes and news about The Big Button, newest first.</p>
       </section>
       <ol className="space-y-3" data-testid="devlog">
-        {DEV_LOG.map((e, i) => {
+        {list.map((e, i) => {
           const k = KIND[e.kind];
           return (
             <li key={i} className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">

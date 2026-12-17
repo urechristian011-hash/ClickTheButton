@@ -6,6 +6,7 @@ import { CLICK_BONUS_PER_SQUARE, WALL, WALL_PALETTE, clickValue, decayPrice, idl
 import type { WallPaintResult, WallView } from "@/lib/wall/service";
 import type { StoredPlayer } from "@/lib/types";
 import { createPollGate } from "@/lib/pollGate";
+import { getClue } from "@/lib/puzzle/client";
 
 type Props = { player: StoredPlayer | null; balance: number; onBalance: (balance: number) => void; onSquares?: (squares: number) => void };
 type Owner = { name: string; emoji: string };
@@ -47,6 +48,12 @@ export default function CanvasPanel({ player, balance, onBalance, onSquares }: P
   const [brush, setBrush] = useState(3);
   const [sel, setSel] = useState<Rect | null>(null);
   const [msg, setMsg] = useState<{ text: string; good: boolean } | null>(null);
+  const [spot, setSpot] = useState<{ col: number; row: number; text: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void getClue(player, "square").then((c) => { if (live && typeof c.text === "string" && typeof c.col === "number" && typeof c.row === "number") setSpot({ col: c.col, row: c.row, text: c.text }); });
+    return () => { live = false; };
+  }, [player]);
   const [busy, setBusy] = useState(false);
 
   const base = useRef<HTMLCanvasElement | null>(null);
@@ -286,6 +293,7 @@ export default function CanvasPanel({ player, balance, onBalance, onSquares }: P
             <>{quote.count} squares · {quote.none} unclaimed · {quote.other} taken from others · {quote.mine} yours</>
           )}
           {quote ? <> · <b className="text-amber-200">{fmt.format(quote.cost)} clicks</b></> : null}
+          {spot && sel && spot.col >= sel.x0 && spot.col <= sel.x1 && spot.row >= sel.y0 && spot.row <= sel.y1 ? <span className="text-slate-500"> · {spot.text}</span> : null}
         </p>
         <button type="button" disabled={!quote || busy || balance < (quote?.cost ?? 0)} onClick={() => void paint()}
           className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-emerald-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">

@@ -429,3 +429,18 @@ export const courtMessages = pgTable("court_messages", {
   body: text("body").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Settings for a hidden feature, kept in the database (not the code). Empty or missing means the feature is off. */
+export const puzzleConfig = pgTable("puzzle_config", { k: text("k").primaryKey(), v: text("v").notNull() });
+
+/** Which hidden steps each player has reached. */
+export const puzzleProgress = pgTable(
+  "puzzle_progress",
+  {
+    playerId: uuid("player_id").notNull(),
+    stage: smallint("stage").notNull(),
+    reachedAt: timestamp("reached_at", { withTimezone: true }).notNull().defaultNow(),
+    meta: text("meta"),
+  },
+  (table) => [primaryKey({ columns: [table.playerId, table.stage] })],
+);

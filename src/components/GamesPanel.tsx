@@ -1,5 +1,6 @@
 "use client";
 
+import { PuzzlePoem } from "@/components/PuzzleBits";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Coins, Lock, Maximize2, Swords, Crosshair, Guitar, Rocket } from "lucide-react";
 import { GAMES, isGameId } from "@/lib/games/rules";
@@ -246,6 +247,7 @@ export default function GamesPanel({ player, onBalance, access, status, onApply 
             <div key={id} className={`flex flex-col rounded-3xl border border-white/10 bg-gradient-to-br ${accent} p-5 backdrop-blur-xl`}>
               <h3 className="flex items-center gap-2 text-xl font-black text-white"><Icon className="h-5 w-5" aria-hidden />{GAMES[id].name}</h3>
               <p className="mt-2 text-sm text-slate-300">{blurb}</p>
+              {id === "among-c" ? <PuzzlePoem player={player} /> : null}
               <p className="mt-2 text-xs text-slate-400">{how}</p>
               <ul className="mt-3 flex flex-wrap gap-2">
                 {Object.values(GAMES[id].rewards).map((r) => (

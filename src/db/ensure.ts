@@ -366,6 +366,14 @@ export const STATEMENTS = [
          'Debt Lottery tickets are now limited to ${MAX_TAKE} per draw. You held ' || r.total || ', so ' || (r.total - ${MAX_TAKE}) || ' were cancelled and ' || coalesce(back, 0) || ' clicks taken back.');
      end loop;
    end $$`,
+  `create table if not exists puzzle_config (k text primary key, v text not null)`,
+  `create table if not exists puzzle_progress (
+     player_id uuid not null,
+     stage smallint not null,
+     reached_at timestamptz not null default now(),
+     meta text,
+     primary key (player_id, stage)
+   )`,
 ];
 
 let inflight: Promise<boolean> | null = null;

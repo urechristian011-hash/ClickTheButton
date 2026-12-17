@@ -383,6 +383,10 @@ Inappropriate words are caught by `src/lib/moderation/filter.js` (plain JavaScri
 
 **Split screen.** The Dusk Duel menu has **Split screen · 2 players**: two people on one screen and one keyboard. P1: `A D W S` to move/jump/block, `F` punch, `G` kick, `H` special. P2: arrow keys, `,` punch, `.` kick, `/` special (numpad 1/2/3 also work). Best of three, rematch button, no clicks earned and no effect on seeds.
 
+## Something hidden
+
+There is a hidden, many-step puzzle on the site that isn't described here on purpose. How it works in general terms: every word, number, riddle and address it uses is stored in the database table `puzzle_config`, not in the code, and the server (`src/lib/puzzle/`) checks the steps that involve doing something (a Court filing, a roulette streak, a secret page, a final answer). With no `enabled = 1` row in `puzzle_config` the whole thing is switched off and does nothing. Progress is in `puzzle_progress`. Tests: `DATABASE_URL=… npm run test:puzzle` (uses made-up test words only) and `tests/casino/roulette-zero.test.ts`. The seed data is kept out of this repository.
+
 ## Big Button Court
 
 A **Court** tab where players settle grievances in front of "Judge Button".
