@@ -7,7 +7,7 @@ import { isUuid } from "@/lib/leaderboard";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** POST /api/admin/court — an admin approves a grievance with a fee ({caseId, approve:true, fee, note?}) or rejects it ({approve:false, note?}). */
+/** POST /api/admin/court — an admin approves a grievance with a fee ({caseId, approve:true, fee, maxAward?, note?}) or rejects it ({approve:false, note?}). */
 export async function POST(request: Request) {
   let body: Record<string, unknown>;
   try {
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   try {
     const admin = await requireAdmin(body.playerId, body.secret);
     if (!admin.ok) return Response.json({ error: admin.error }, { status: admin.status });
-    await withDbRetry(() => court.decide(body.caseId as string, { approve: body.approve === true, fee: body.fee, note: body.note }));
+    await withDbRetry(() => court.decide(body.caseId as string, { approve: body.approve === true, fee: body.fee, note: body.note, maxAward: body.maxAward }));
     return Response.json({ ok: true });
   } catch (error) {
     if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status });

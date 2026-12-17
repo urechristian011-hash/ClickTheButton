@@ -8,7 +8,8 @@ export type Speech = { role: Role; text: string; a: Analysis; n: number };
 
 export type ClaimStatus = "admitted" | "proven" | "unrebutted" | "contested" | "defeated" | "justified" | "denied" | "unproven";
 export type Claim = {
-  text: string; support: number; counter: number; defence: "none" | "denied" | "countered" | "justified" | "admitted";
+  text: string; /** What the claim accuses the defendant of. */ offences: ("cheat" | "harass" | "deception" | "promise")[]; /** Largest click amount named in the claim, if any. */ amount: number | null;
+  support: number; counter: number; defence: "none" | "denied" | "countered" | "justified" | "admitted";
   status: ClaimStatus; /** Score change for plaintiff / defendant from this claim. */ p: number; d: number;
 };
 export type Dispute = { kind: "day" | "amount"; p: string; d: string; pWeight: number; dWeight: number; winner: Role | null };
@@ -125,7 +126,8 @@ export function assess(c: JudgeCase, transcript: JudgeLine[]): Assessment {
     else if (defence === "justified") { status = "justified"; d = category?.legalByDefault ? 2 : 1; }
     else if (defence === "denied") { status = support >= 3 ? "proven" : support >= 1 ? "contested" : "denied"; p = support >= 3 ? 2 : support >= 1 ? 1 : 0; }
     else { const diff = support - counter; status = diff >= 2 ? "proven" : diff <= -2 ? "defeated" : "contested"; p = diff >= 2 ? 2 : 0; d = diff <= -2 ? 2 : 0; }
-    return { text: cl.s.text, support, counter, defence, status, p, d };
+    const offences = (["cheat", "harass", "deception", "promise"] as const).filter((e) => cl.s[e]);
+    return { text: cl.s.text, offences, amount: cl.s.amounts.length ? Math.max(...cl.s.amounts) : null, support, counter, defence, status, p, d };
   });
 
   // ---- facts the sides disagree about (and who backed theirs better), and facts they agree on

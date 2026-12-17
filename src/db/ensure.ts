@@ -128,6 +128,9 @@ export const STATEMENTS = [
      decided_at timestamptz,
      busy_at timestamptz
    )`,
+  `alter table court_cases add column if not exists max_award bigint not null default 0`,
+  `alter table court_cases add column if not exists award_amount bigint not null default 0`,
+  `alter table court_cases add column if not exists award_from text`,
   `create index if not exists court_cases_status_idx on court_cases (status, created_at)`,
   `create index if not exists court_cases_plaintiff_idx on court_cases (plaintiff_id)`,
   `create index if not exists court_cases_defendant_idx on court_cases (defendant_id)`,

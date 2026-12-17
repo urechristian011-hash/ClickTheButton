@@ -201,6 +201,50 @@ async function main() {
   const fin = (await real.view(ann, false)).mine.find((x) => x.id === rj)!;
   assert.equal(fin.status, "decided"); assert.equal(fin.verdict, "plaintiff"); assert(/finds (clearly|narrowly) for Ann/.test(fin.ruling!));
 
+  // ---- awards: clicks really move from the loser to the winner, once, within the admin's ceiling
+  const total = async () => (await balance(ann)) + (await balance(bob));
+  const sumBefore = await total();
+  const annBefore = await balance(ann), bobBefore = await balance(bob);
+  await fails(court.decide((await court.file(ann, { against: "Bob", title: "Bad ceiling", grievance: "A grievance with a bad award ceiling." })).id, { approve: true, fee: 0, maxAward: -1 }), /whole number/);
+  const awards = createCourt(db as unknown as CourtDb, { clock: () => now, judge: {
+    reply: judge.reply,
+    async verdict(c) { return { verdict: "plaintiff", ruling: "Ann wins.", award: { from: "defendant", amount: 99_999 + (c.maxAward ?? 0) } }; },
+  } });
+  const aw = (await awards.file(ann, { against: "Bob", title: "Pay up", grievance: "Bob owes me for a thing that he promised to pay for." })).id;
+  await awards.decide(aw, { approve: true, fee: 0, maxAward: 700 });
+  await awards.pay(ann, aw); await awards.pay(bob, aw);
+  await awards.say(ann, aw, "He promised to pay."); await awards.rest(ann, aw); await awards.rest(bob, aw);
+  const adone = (await awards.view(ann, false)).mine.find((x) => x.id === aw)!;
+  assert.equal(adone.status, "decided");
+  assert.deepEqual(adone.award, { amount: 700, from: "defendant" }, "a judge that asks for too much is cut to the admin's ceiling");
+  assert.equal(await balance(bob), bobBefore - 700); assert.equal(await balance(ann), annBefore + 700);
+  assert.equal(await total(), sumBefore, "clicks are moved, not created");
+  assert(/700 clicks were moved from Bob to Ann/.test((await inbox(bob)).at(-1)!), (await inbox(bob)).at(-1));
+  assert((await awards.view(ann, false)).docket.some((d) => d.award?.amount === 700));
+  await awards.view(ann, false); await awards.view(bob, false);
+  assert.equal(await balance(bob), bobBefore - 700, "a ruling is applied once");
+  // ceiling 0 (or a hearing with no ceiling) moves nothing even if the judge asks
+  const z = (await awards.file(ann, { against: "Bob", title: "No ceiling", grievance: "Bob owes me for a thing that he promised to pay for." })).id;
+  await awards.decide(z, { approve: true, fee: 0 });
+  await awards.pay(ann, z); await awards.pay(bob, z); await awards.rest(ann, z); await awards.rest(bob, z);
+  assert.equal((await awards.view(ann, false)).mine.find((x) => x.id === z)!.award, null);
+  assert.equal(await balance(bob), bobBefore - 700);
+  // a loser who has spent their clicks pays only what is left
+  await db.execute(sql`update players set clicks = 300 where id = ${bob}`);
+  const w = (await awards.file(ann, { against: "Bob", title: "Poor loser", grievance: "Bob owes me for a thing that he promised to pay for." })).id;
+  await awards.decide(w, { approve: true, fee: 0, maxAward: 5000 });
+  await awards.pay(ann, w); await awards.pay(bob, w); await awards.rest(ann, w); await awards.rest(bob, w);
+  const wv = (await awards.view(ann, false)).mine.find((x) => x.id === w)!;
+  assert.equal(wv.award?.amount, 300); assert.equal(await balance(bob), 0);
+  assert(/Only 300/.test(wv.ruling!), wv.ruling!);
+  // a verdict of "neither" never moves clicks
+  const nj = createCourt(db as unknown as CourtDb, { clock: () => now, judge: { reply: judge.reply, async verdict() { return { verdict: "neither", ruling: "Nobody wins.", award: { from: "defendant", amount: 50 } }; } } });
+  const n = (await nj.file(ann, { against: "Bob", title: "Draw", grievance: "Bob owes me for a thing that he promised to pay for." })).id;
+  await db.execute(sql`update players set clicks = 1000 where id = ${bob}`);
+  await nj.decide(n, { approve: true, fee: 0, maxAward: 500 });
+  await nj.pay(ann, n); await nj.pay(bob, n); await nj.rest(ann, n); await nj.rest(bob, n);
+  assert.equal(await balance(bob), 1000);
+
   // ---- nothing is lost to the DB cascade rules: removing a player removes their cases
   await db.execute(sql`delete from players where id = ${cy}`);
   console.log("court: all good");

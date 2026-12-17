@@ -37,6 +37,13 @@ export function validateFiling(raw: unknown): { ok: true; against: string; title
   return { ok: true, against, title, grievance };
 }
 
+/** The most clicks the judge may move in one case: blank means 0 (none). */
+export function validateMaxAward(raw: unknown): number | null {
+  if (raw === undefined || raw === null || raw === "") return 0;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 && n <= COURT.feeMax ? n : null;
+}
+
 export function validateFee(raw: unknown): number | null {
   const n = Number(raw);
   return Number.isInteger(n) && n >= 0 && n <= COURT.feeMax ? n : null;

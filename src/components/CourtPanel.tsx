@@ -32,6 +32,13 @@ const STATUS: Record<CaseView["status"], { label: string; cls: string }> = {
   expired: { label: "Expired", cls: "bg-slate-500/25 text-slate-300" },
 };
 
+function awardText(c: { award: CaseView["award"]; plaintiff: { name: string }; defendant: { name: string } }): string | null {
+  if (!c.award) return null;
+  const from = c.award.from === "plaintiff" ? c.plaintiff.name : c.defendant.name;
+  const to = c.award.from === "plaintiff" ? c.defendant.name : c.plaintiff.name;
+  return `${fmt.format(c.award.amount)} clicks paid by ${from} to ${to}`;
+}
+
 function verdictText(c: { verdict: CaseView["verdict"]; plaintiff: { name: string }; defendant: { name: string } }): string {
   return c.verdict === "plaintiff" ? `${c.plaintiff.name} is right` : c.verdict === "defendant" ? `${c.defendant.name} is right` : "Neither side wins";
 }
@@ -126,6 +133,7 @@ function Case({ c, player, now, onChange, onBalance }: { c: CaseView; player: St
           <>
             <div className="mt-3 rounded-xl border border-emerald-300/30 bg-emerald-500/10 p-3">
               <p className="flex items-center gap-2 text-sm font-black text-emerald-100"><Gavel className="h-4 w-4" aria-hidden />Ruling: {verdictText(c)}</p>
+              {awardText(c) ? <p className="mt-1 text-xs font-black text-amber-200">💰 {awardText(c)}</p> : null}
               <p className="mt-1 whitespace-pre-wrap text-sm text-emerald-50">{c.ruling}</p>
             </div>
             <details className="mt-2"><summary className="cursor-pointer text-xs text-slate-400">Show the hearing</summary><Hearing c={c} player={player} now={now} onChange={onChange} onError={setErr} /></details>
@@ -139,12 +147,13 @@ function Case({ c, player, now, onChange, onBalance }: { c: CaseView; player: St
 
 function Pending({ c, player, onDone }: { c: PendingCase; player: StoredPlayer; onDone: () => Promise<void> }) {
   const [fee, setFee] = useState("100");
+  const [maxAward, setMaxAward] = useState("5000");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const go = async (approve: boolean) => {
     setBusy(true); setErr(null);
-    try { await post("/api/admin/court", player, { caseId: c.id, approve, fee: Number(fee), note }); await onDone(); } catch (e) { setErr(e instanceof Error ? e.message : "Something went wrong."); }
+    try { await post("/api/admin/court", player, { caseId: c.id, approve, fee: Number(fee), maxAward: Number(maxAward || 0), note }); await onDone(); } catch (e) { setErr(e instanceof Error ? e.message : "Something went wrong."); }
     setBusy(false);
   };
   return (
@@ -154,6 +163,7 @@ function Pending({ c, player, onDone }: { c: PendingCase; player: StoredPlayer; 
       <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-200">{c.grievance}</p>
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <label className="text-xs text-slate-300">Fee (each side, clicks)<input value={fee} onChange={(e) => setFee(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" className="mt-1 block w-36 rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-sm text-white" /></label>
+        <label className="text-xs text-slate-300">Max award (clicks the judge may move; 0 = none)<input value={maxAward} onChange={(e) => setMaxAward(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" className="mt-1 block w-36 rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-sm text-white" /></label>
         <label className="min-w-40 flex-1 text-xs text-slate-300">Note to the parties (optional)<input value={note} onChange={(e) => setNote(e.target.value.slice(0, 300))} className="mt-1 block w-full rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-sm text-white" /></label>
         <button type="button" disabled={busy || !fee} onClick={() => void go(true)} className="rounded-full bg-emerald-500 px-4 py-1.5 text-xs font-black uppercase tracking-wide text-white hover:bg-emerald-400 disabled:opacity-50">Approve</button>
         <button type="button" disabled={busy} onClick={() => void go(false)} className="rounded-full border border-rose-300/40 px-4 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/20 disabled:opacity-50">Reject</button>
@@ -206,9 +216,9 @@ export default function CourtPanel({ player, isAdmin, onBalance }: Props) {
           <li>An admin reads it and either accepts it, setting a court fee, or turns it away.</li>
           <li>Both sides pay the fee (the plaintiff within 72 hours, the defendant within 48). Fees are spent for good.</li>
           <li>Judge Button, the court&apos;s own judge, hears you both. Each side gets {COURT.statements} statements to convince it. It rewards proof (screenshots, logs, witnesses), specifics (what, when, how much) and clear reasoning, and it marks you down for admitting fault, repeating yourself, flattery, threats, insults and trying to give it orders.</li>
-          <li>When both sides are done (or after 24 hours) the judge rules, and the ruling goes on the public docket.</li>
+          <li>When both sides are done (or after 24 hours) the judge rules, and the ruling goes on the public docket. The judge may also order clicks to be paid, up to the admin&apos;s limit for your case.</li>
         </ol>
-        <p className="mt-3 text-xs text-slate-400">The judge only knows what you tell it, and it judges by keywords and detail, so it can get things wrong. Its ruling is for fun and bragging rights: it doesn&apos;t move clicks around.</p>
+        <p className="mt-3 text-xs text-slate-400">The judge only knows what you tell it, and it judges by keywords and detail, so it can get things wrong. If the admin allowed it for your case, the judge can order the loser to pay clicks to the winner: it depends on the offence (cheating, harassment, deception, a broken promise, threats, admitting fault), it never takes more than half of what the loser has, and never more than the admin&apos;s limit.</p>
         {view && !view.judgeReady && isAdmin ? <p className="mt-2 text-sm text-amber-200">The AI judge is switched on (COURT_JUDGE=ai) but AI_GATEWAY_API_KEY is missing, so hearings can&apos;t run.</p> : null}
       </section>
 
@@ -254,6 +264,7 @@ export default function CourtPanel({ player, isAdmin, onBalance }: Props) {
                 <p className="text-sm font-bold text-white">{d.title}</p>
                 <p className="text-xs text-slate-400">{d.plaintiff.emoji} {d.plaintiff.name} v. {d.defendant.emoji} {d.defendant.name} · {when(d.decidedAt)}</p>
                 <p className="mt-1 text-sm font-black text-amber-200">{verdictText(d)}</p>
+                {awardText(d) ? <p className="text-xs font-bold text-amber-100">💰 {awardText(d)}</p> : null}
                 <p className="mt-1 whitespace-pre-wrap text-sm text-slate-300">{d.ruling}</p>
               </li>
             ))}

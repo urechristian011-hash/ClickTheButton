@@ -1,5 +1,6 @@
 import type { Verdict } from "../rules";
 import type { Assessment, Role, Speech } from "./assess";
+import { describePenalty, type Penalty } from "./penalty";
 import { list, snippet, trimToSentence } from "./text";
 
 export function decide(as: Assessment): Verdict {
@@ -44,7 +45,7 @@ function flags(as: Assessment, role: Role): string[] {
   return out;
 }
 
-export function explain(as: Assessment, verdict: Verdict): string {
+export function explain(as: Assessment, verdict: Verdict, penalty: Penalty | null = null): string {
   const { c } = as;
   const P = c.plaintiff, D = c.defendant;
   const paras: string[] = [];
@@ -75,6 +76,7 @@ export function explain(as: Assessment, verdict: Verdict): string {
   if (ev.length) paras.push(ev.join(" "));
   const f = [...flags(as, "plaintiff"), ...(present ? flags(as, "defendant") : [])];
   if (f.length) paras.push(`${f.join("; ")}.`);
+  if (penalty) paras.push(describePenalty(penalty, as));
 
   const margin = Math.abs(diff) >= 8 ? "clearly" : "narrowly";
   let last: string;

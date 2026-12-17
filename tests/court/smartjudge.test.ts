@@ -27,6 +27,28 @@ async function main() {
   // harassment has no default-legal gate
   assert.equal((await ruleJudge.verdict(mk("Spam", "Bob spammed me on Monday with 40 messages. Screenshot of the chat log attached, the timestamp shows every one."), [D("No.")])).verdict, "plaintiff");
 
+  // awards: the judge can order clicks moved, limited by the admin's ceiling and by half the loser's balance
+  const rich = { plaintiffClicks: 10_000, defendantClicks: 10_000 };
+  const harass = mk("Spam", "Bob spammed me on Monday with 40 messages and kept harassing me. Screenshot of the chat log attached, the timestamp shows every one.");
+  let r = await ruleJudge.verdict({ ...harass, ...rich, maxAward: 5000 }, [D("No.")]);
+  assert.equal(r.verdict, "plaintiff");
+  assert(r.award && r.award.from === "defendant" && r.award.amount >= 200 && r.award.amount <= 5000, JSON.stringify(r.award));
+  assert(/Award: [\d,]+ clicks go from Bob to Ann/.test(r.ruling) && /harassment/.test(r.ruling), r.ruling);
+  const small = await ruleJudge.verdict({ ...harass, ...rich, maxAward: 150 }, [D("No.")]);
+  assert.equal(small.award?.amount, 150, "the admin ceiling caps the award");
+  assert(/ceiling/.test(small.ruling));
+  assert.equal((await ruleJudge.verdict({ ...harass, ...rich, maxAward: 0 }, [D("No.")])).award, undefined, "ceiling 0 moves nothing");
+  assert.equal((await ruleJudge.verdict({ ...harass, plaintiffClicks: 50, defendantClicks: 40, maxAward: 5000 }, [D("No.")])).award?.amount, 20, "never more than half the loser has");
+  assert.equal((await ruleJudge.verdict({ ...harass, plaintiffClicks: 50, defendantClicks: 0, maxAward: 5000 }, [D("No.")])).award, undefined, "a player with no clicks pays nothing");
+  assert.equal((await ruleJudge.verdict({ ...harass, maxAward: 5000 }, [D("No.")])).award, undefined, "no balances, no award");
+  const nw = await ruleJudge.verdict({ ...mk("Odd", "stuff happened"), ...rich, maxAward: 5000 }, []);
+  if (nw.verdict === "neither") assert.equal(nw.award, undefined);
+  // a more serious offence costs more than a milder one (same ceiling, same balances)
+  const mild = mk("Promise", "Bob promised me he would never paint over my canvas square on Tuesday, then did. I have a screenshot of his message and the history log.");
+  const mr = await ruleJudge.verdict({ ...mild, ...rich, maxAward: 9000 }, [D("No.")]);
+  const hr = await ruleJudge.verdict({ ...harass, ...rich, maxAward: 9000 }, [D("You idiot, I will ruin you. Do as I say.")]);
+  assert(mr.award && hr.award && hr.award.amount > mr.award.amount, `${mr.award?.amount} vs ${hr.award?.amount}`);
+
   // disputed facts: the side with better proof wins the point, and it is reported
   const dispute = mk("Loan", "Bob borrowed 5000 clicks from me on Tuesday and never repaid. I have a screenshot of the transfer receipt with the timestamp.");
   const dt = [D("It was Wednesday, and I paid it back, I think.")];

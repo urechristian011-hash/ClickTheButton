@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { HttpError } from "@/lib/http-error";
 import * as Moderation from "@/lib/moderation/filter";
 import type { Judge, JudgeCase, JudgeLine } from "./judge";
-import { COURT, type Verdict, validateFee, validateFiling } from "./rules";
+import { COURT, type Verdict, validateFee, validateFiling, validateMaxAward } from "./rules";
 
 export type Executor = {
   execute<T = Record<string, unknown>>(query: ReturnType<typeof sql>): Promise<{ rows: T[] }>;
@@ -17,6 +17,7 @@ type CaseRow = {
   fee: string | null; admin_note: string | null; created: string; approved: string | null; p_paid: string | null; d_paid: string | null;
   hearing: string | null; p_used: number; d_used: number; p_rested: boolean; d_rested: boolean; verdict: Verdict | null;
   ruling: string | null; decided: string | null; busy: string | null;
+  max_award: string; award_amount: string; award_from: "plaintiff" | "defendant" | null; p_clicks: string; d_clicks: string;
   p_name: string; p_emoji: string; d_name: string; d_emoji: string;
 };
 const num = (v: string | null) => (v == null ? null : Number(v));
@@ -33,9 +34,11 @@ export type CaseView = {
   hearingAt: number | null; endsAt: number | null;
   youLeft: number; otherLeft: number; youRested: boolean; otherRested: boolean; busy: boolean;
   verdict: Verdict | null; ruling: string | null; decidedAt: number | null;
+  /** Clicks the judge moved, and from which side (null when nothing moved). */
+  award: { amount: number; from: "plaintiff" | "defendant" } | null;
   transcript: Msg[];
 };
-export type DocketEntry = { id: string; title: string; plaintiff: { name: string; emoji: string }; defendant: { name: string; emoji: string }; verdict: Verdict; ruling: string; decidedAt: number };
+export type DocketEntry = { id: string; title: string; plaintiff: { name: string; emoji: string }; defendant: { name: string; emoji: string }; verdict: Verdict; ruling: string; decidedAt: number; award: { amount: number; from: "plaintiff" | "defendant" } | null };
 export type PendingCase = { id: string; title: string; grievance: string; plaintiff: { name: string; emoji: string }; defendant: { name: string; emoji: string }; createdAt: number };
 export type CourtView = { serverNow: number; judgeReady: boolean; mine: CaseView[]; docket: DocketEntry[]; pending: PendingCase[] | null };
 
@@ -51,6 +54,7 @@ export function createCourt(db: CourtDb, options: { clock?: () => number; judge:
       ${ms("c.created_at")}::text as created, ${ms("c.approved_at")}::text as approved,
       ${ms("c.plaintiff_paid_at")}::text as p_paid, ${ms("c.defendant_paid_at")}::text as d_paid, ${ms("c.hearing_at")}::text as hearing,
       c.p_used, c.d_used, c.p_rested, c.d_rested, c.verdict, c.ruling, ${ms("c.decided_at")}::text as decided, ${ms("c.busy_at")}::text as busy,
+      c.max_award::text as max_award, c.award_amount::text as award_amount, c.award_from, p.clicks::text as p_clicks, d.clicks::text as d_clicks,
       p.name as p_name, p.emoji as p_emoji, d.name as d_name, d.emoji as d_emoji
     from court_cases c join players p on p.id = c.plaintiff_id join players d on d.id = c.defendant_id`;
 
@@ -70,7 +74,10 @@ export function createCourt(db: CourtDb, options: { clock?: () => number; judge:
   }
 
   function judgeCase(c: CaseRow): JudgeCase {
-    return { title: c.title, grievance: c.grievance, plaintiff: c.p_name, defendant: c.d_name, defendantPresent: present(c) };
+    return {
+      title: c.title, grievance: c.grievance, plaintiff: c.p_name, defendant: c.d_name, defendantPresent: present(c),
+      plaintiffClicks: Number(c.p_clicks), defendantClicks: Number(c.d_clicks), maxAward: Number(c.max_award),
+    };
   }
 
   // ---- filing -----------------------------------------------------------------------------------
@@ -99,10 +106,12 @@ export function createCourt(db: CourtDb, options: { clock?: () => number; judge:
   // ---- admin ------------------------------------------------------------------------------------
 
   /** An admin approves a grievance (with the fee both sides will pay) or turns it away. */
-  async function decide(caseId: string, input: { approve: boolean; fee?: unknown; note?: unknown }) {
+  async function decide(caseId: string, input: { approve: boolean; fee?: unknown; note?: unknown; maxAward?: unknown }) {
     const adminNote = typeof input.note === "string" ? Moderation.clean(input.note.trim().slice(0, 300)) || null : null;
     const fee = input.approve ? validateFee(input.fee) : null;
     if (input.approve && fee === null) throw new HttpError(`The fee must be a whole number from 0 to ${COURT.feeMax.toLocaleString("en-US")}.`, 400);
+    const maxAward = input.approve ? validateMaxAward(input.maxAward) : 0;
+    if (maxAward === null) throw new HttpError("The most the judge can award must be a whole number of clicks (0 means none).", 400);
     return db.transaction(async (tx) => {
       const c = (await tx.execute<{ status: string; title: string; plaintiff_id: string; defendant_id: string }>(
         sql`select status, title, plaintiff_id, defendant_id from court_cases where id = ${caseId} for update`,
@@ -110,7 +119,7 @@ export function createCourt(db: CourtDb, options: { clock?: () => number; judge:
       if (!c) throw new HttpError("No such case.", 404);
       if (c.status !== "pending") throw new HttpError("That case has already been dealt with.", 409);
       if (input.approve) {
-        await tx.execute(sql`update court_cases set status = 'approved', fee = ${fee}, admin_note = ${adminNote}, approved_at = ${at(clock())} where id = ${caseId}`);
+        await tx.execute(sql`update court_cases set status = 'approved', fee = ${fee}, max_award = ${maxAward}, admin_note = ${adminNote}, approved_at = ${at(clock())} where id = ${caseId}`);
         const feeText = fee === 0 ? "free" : `${fee!.toLocaleString("en-US")} clicks each`;
         await note(tx, c.plaintiff_id, `Your case "${c.title}" was approved. The court fee is ${feeText}. Pay it within 72 hours in the Court tab to start the hearing.${adminNote ? ` Admin note: ${adminNote}` : ""}`);
         await note(tx, c.defendant_id, `You've been summoned: a grievance was filed against you ("${c.title}"). The court fee is ${feeText}. Pay it within 48 hours in the Court tab to take part in the hearing and argue your side. If you don't, the judge hears only the other side.`);
@@ -200,13 +209,37 @@ export function createCourt(db: CourtDb, options: { clock?: () => number; judge:
       const out = await judge.verdict(judgeCase(c), lines);
       await db.transaction(async (tx) => {
         const done = await tx.execute(
-          sql`update court_cases set status = 'decided', verdict = ${out.verdict}, ruling = ${out.ruling}, decided_at = ${at(clock())}, busy_at = null
-              where id = ${caseId} and status = 'hearing' returning id`,
+          sql`select id from court_cases where id = ${caseId} and status = 'hearing' for update`,
         );
         if (!done.rows.length) return;
-        await tx.execute(sql`insert into court_messages (case_id, role, body, created_at) values (${caseId}, 'judge', ${out.ruling}, ${at(clock())})`);
+        // move the clicks (if the judge awarded any): never more than the ceiling set for the case, and never more than the loser has right now
+        let moved = 0;
+        const award = out.award && out.verdict !== "neither" ? out.award : null;
+        if (award && Number.isInteger(award.amount) && award.amount > 0 && award.from === (out.verdict === "plaintiff" ? "defendant" : "plaintiff")) {
+          const loserId = award.from === "plaintiff" ? c.plaintiff_id : c.defendant_id;
+          const winnerId = award.from === "plaintiff" ? c.defendant_id : c.plaintiff_id;
+          const take = Math.min(award.amount, Number(c.max_award));
+          const taken = take > 0
+            ? await tx.execute<{ taken: string }>(sql`
+                with before as (select clicks from players where id = ${loserId} for update),
+                     moved as (update players set clicks = clicks - least(${take}::bigint, (select clicks from before)) where id = ${loserId} returning (select clicks from before) - clicks as taken)
+                select taken::text as taken from moved`)
+            : { rows: [] as { taken: string }[] };
+          moved = Number(taken.rows[0]?.taken ?? 0);
+          if (moved > 0) await tx.execute(sql`update players set clicks = clicks + ${moved} where id = ${winnerId}`);
+        }
+        const ruling = award && moved !== award.amount
+          ? `${out.ruling}\n\n${moved > 0 ? `Only ${moved.toLocaleString("en-US")} of the awarded clicks could be collected.` : "No clicks could be collected."}`
+          : out.ruling;
+        await tx.execute(
+          sql`update court_cases set status = 'decided', verdict = ${out.verdict}, ruling = ${ruling}, decided_at = ${at(clock())}, busy_at = null,
+                award_amount = ${moved}, award_from = ${moved > 0 ? award!.from : null} where id = ${caseId}`,
+        );
+        await tx.execute(sql`insert into court_messages (case_id, role, body, created_at) values (${caseId}, 'judge', ${ruling}, ${at(clock())})`);
         const who = out.verdict === "plaintiff" ? `${c.p_name} is right` : out.verdict === "defendant" ? `${c.d_name} is right` : "neither side wins";
-        for (const id of [c.plaintiff_id, c.defendant_id]) await note(tx, id, `The court has ruled on "${c.title}": ${who}. ${out.ruling}`);
+        const loserName = award?.from === "plaintiff" ? c.p_name : c.d_name, winnerName = award?.from === "plaintiff" ? c.d_name : c.p_name;
+        const moneyLine = moved > 0 ? ` ${moved.toLocaleString("en-US")} clicks were moved from ${loserName} to ${winnerName}.` : "";
+        for (const id of [c.plaintiff_id, c.defendant_id]) await note(tx, id, `The court has ruled on "${c.title}": ${who}.${moneyLine} ${ruling}`);
       });
       return true;
     } catch (error) {
@@ -335,11 +368,12 @@ export function createCourt(db: CourtDb, options: { clock?: () => number; judge:
         otherRested: role === "plaintiff" ? c.d_rested : c.p_rested,
         busy: c.busy != null && clock() - Number(c.busy) < COURT.busyMs,
         verdict: c.verdict, ruling: c.ruling, decidedAt: num(c.decided),
+        award: Number(c.award_amount) > 0 && c.award_from ? { amount: Number(c.award_amount), from: c.award_from } : null,
         transcript: showTranscript ? await transcriptOf(db, c.id) : [],
       });
     }
-    const dock = await db.execute<{ id: string; title: string; p_name: string; p_emoji: string; d_name: string; d_emoji: string; verdict: Verdict; ruling: string; decided: string }>(
-      sql`select c.id, c.title, p.name as p_name, p.emoji as p_emoji, d.name as d_name, d.emoji as d_emoji, c.verdict, c.ruling, ${ms("c.decided_at")}::text as decided
+    const dock = await db.execute<{ id: string; title: string; p_name: string; p_emoji: string; d_name: string; d_emoji: string; verdict: Verdict; ruling: string; decided: string; award_amount: string; award_from: "plaintiff" | "defendant" | null }>(
+      sql`select c.id, c.title, p.name as p_name, p.emoji as p_emoji, d.name as d_name, d.emoji as d_emoji, c.verdict, c.ruling, ${ms("c.decided_at")}::text as decided, c.award_amount::text as award_amount, c.award_from
           from court_cases c join players p on p.id = c.plaintiff_id join players d on d.id = c.defendant_id
           where c.status = 'decided' order by c.decided_at desc limit ${COURT.docket}`,
     );
@@ -356,6 +390,7 @@ export function createCourt(db: CourtDb, options: { clock?: () => number; judge:
       docket: dock.rows.map((d) => ({
         id: d.id, title: d.title, plaintiff: { name: d.p_name, emoji: d.p_emoji }, defendant: { name: d.d_name, emoji: d.d_emoji },
         verdict: d.verdict, ruling: d.ruling, decidedAt: Number(d.decided),
+        award: Number(d.award_amount) > 0 && d.award_from ? { amount: Number(d.award_amount), from: d.award_from } : null,
       })),
     };
   }

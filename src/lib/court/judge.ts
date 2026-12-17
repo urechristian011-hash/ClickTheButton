@@ -2,9 +2,15 @@ import { HttpError } from "@/lib/http-error";
 import type { Verdict } from "./rules";
 import { isVerdict } from "./rules";
 
-export type JudgeCase = { title: string; grievance: string; plaintiff: string; defendant: string; defendantPresent: boolean };
+export type JudgeCase = {
+  title: string; grievance: string; plaintiff: string; defendant: string; defendantPresent: boolean;
+  /** Each side's current balance and the most the admin lets the judge move in this case (0 = none). Optional: only the rule judge uses them. */
+  plaintiffClicks?: number; defendantClicks?: number; maxAward?: number;
+};
 export type JudgeLine = { role: "plaintiff" | "defendant" | "judge"; body: string };
-export type Ruling = { verdict: Verdict; ruling: string };
+/** Clicks the judge moves from the losing side to the winning side. */
+export type Award = { from: "plaintiff" | "defendant"; amount: number };
+export type Ruling = { verdict: Verdict; ruling: string; award?: Award };
 
 /** The part of the court that thinks. The service only ever talks to this interface, so tests use a fake. */
 export interface Judge {

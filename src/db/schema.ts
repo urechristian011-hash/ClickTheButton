@@ -405,6 +405,10 @@ export const courtCases = pgTable("court_cases", {
   title: text("title").notNull(),
   grievance: text("grievance").notNull(),
   status: text("status").notNull().default("pending"),
+  /** The most clicks the judge may move from the loser to the winner (set by the admin; 0 = none). */
+  maxAward: bigint("max_award", { mode: "number" }).notNull().default(0),
+  awardAmount: bigint("award_amount", { mode: "number" }).notNull().default(0),
+  awardFrom: text("award_from"),
   fee: bigint("fee", { mode: "number" }),
   adminNote: text("admin_note"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

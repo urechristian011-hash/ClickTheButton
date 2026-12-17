@@ -1,6 +1,7 @@
 import type { Judge, Ruling } from "./judge";
 import { assess } from "./judge/assess";
 import { replyFor } from "./judge/reply";
+import { penaltyFor } from "./judge/penalty";
 import { decide, explain } from "./judge/ruling";
 import { analyze } from "./judge/statement";
 
@@ -28,6 +29,7 @@ export const ruleJudge: Judge = {
   async verdict(c, transcript): Promise<Ruling> {
     const as = assess(c, transcript);
     const verdict = decide(as);
-    return { verdict, ruling: explain(as, verdict) };
+    const penalty = penaltyFor(as, verdict);
+    return { verdict, ruling: explain(as, verdict, penalty), ...(penalty ? { award: penalty.award } : {}) };
   },
 };
