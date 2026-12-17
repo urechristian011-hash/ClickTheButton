@@ -23,6 +23,8 @@ const CFG: Record<string, string> = {
 };
 
 async function main() {
+  // this test empties puzzle_config: never let it run against a real database
+  if (!/@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? "")) throw new Error("Refusing to run against a non-local database.");
   await ensureSchema();
   await db.execute(sql`delete from puzzle_config`);
   const first = await mk(`First${randomUUID().slice(0, 6)}`, "1990-01-01T00:00:00Z");

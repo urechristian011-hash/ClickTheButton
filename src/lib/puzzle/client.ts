@@ -19,7 +19,7 @@ export function getClue(player: Pick<StoredPlayer, "id" | "secret"> | null, key:
 
 let restore: number | null = null;
 /** Count this session's clicks; on the magic one, flash the tab title. */
-export function titleTick(player: Pick<StoredPlayer, "id" | "secret"> | null): void {
+export function titleTick(player: Pick<StoredPlayer, "id" | "secret"> | null, onShow?: (text: string) => void): void {
   if (typeof window === "undefined" || !player) return;
   let n = 0;
   try {
@@ -30,6 +30,7 @@ export function titleTick(player: Pick<StoredPlayer, "id" | "secret"> | null): v
   }
   void getClue(player, "title").then((c) => {
     if (typeof c.text !== "string" || n !== c.at) return;
+    onShow?.(c.text);
     const old = restore === null ? document.title : null;
     if (restore !== null) window.clearTimeout(restore);
     const keep = old ?? document.title;

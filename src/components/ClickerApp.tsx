@@ -539,12 +539,20 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
     }
   }, [soundOn]);
 
+  const [buttonText, setButtonText] = useState<string | null>(null);
+  const buttonTextTimer = useRef<number | null>(null);
+  const showOnButton = useCallback((text: string) => {
+    setButtonText(text);
+    if (buttonTextTimer.current) window.clearTimeout(buttonTextTimer.current);
+    buttonTextTimer.current = window.setTimeout(() => setButtonText(null), 10_000);
+  }, []);
+
   const registerClick = useCallback(
     (clientX: number, clientY: number, el: HTMLElement) => {
       if (!playerRef.current || captchaOpenRef.current) return;
 
       pendingRef.current += 1;
-      titleTick(playerRef.current);
+      titleTick(playerRef.current, showOnButton);
       comboRef.current += 1;
       clickTimesRef.current.push(performance.now());
       carryRef.current += valueRef.current;
@@ -571,7 +579,7 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
 
       if (pendingRef.current >= 20) void flush();
     },
-    [blip, flush],
+    [blip, flush, showOnButton],
   );
 
   // The canvas spends clicks, so its balance is the truth: unlike the
@@ -1197,9 +1205,13 @@ export default function ClickerApp({ initial }: { initial: LeaderboardPayload })
               <span className="absolute inset-2 rounded-full border border-white/20" />
               <span className="pointer-events-none absolute left-1/2 top-6 h-16 w-36 -translate-x-1/2 rounded-[100%] bg-white/35 blur-md sm:top-8 sm:w-44" />
               <span className="relative z-10 flex h-full w-full flex-col items-center justify-center gap-1">
-                <span className="text-4xl font-black tracking-[0.2em] text-white drop-shadow-[0_3px_6px_rgba(0,0,0,0.45)] sm:text-5xl">
-                  CLICK
-                </span>
+                {buttonText ? (
+                  <span className="px-6 text-center text-2xl font-black tracking-[0.12em] text-white drop-shadow-[0_3px_6px_rgba(0,0,0,0.45)] sm:text-3xl">{buttonText}</span>
+                ) : (
+                  <span className="text-4xl font-black tracking-[0.2em] text-white drop-shadow-[0_3px_6px_rgba(0,0,0,0.45)] sm:text-5xl">
+                    CLICK
+                  </span>
+                )}
                 <span className="text-[11px] font-bold uppercase tracking-[0.3em] text-white/70">
                   {hydrated && !player ? "log in to play" : "go go go"}
                 </span>
