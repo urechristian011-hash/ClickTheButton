@@ -137,3 +137,24 @@ export const noJudge: Judge = {
     throw new HttpError("The judge isn't set up yet. An admin needs to add the AI key.", 503);
   },
 };
+
+/** Uses `primary` (the AI) and quietly falls back to `backup` (the keyword judge) whenever the AI errors, times out or returns nothing usable. */
+export function withFallback(primary: Judge, backup: Judge): Judge {
+  return {
+    async reply(c, t, speaker, left) {
+      try { const r = await primary.reply(c, t, speaker, left); if (r && r.trim()) return r; } catch { /* fall through */ }
+      return backup.reply(c, t, speaker, left);
+    },
+    async verdict(c, t) {
+      try {
+        const r = await primary.verdict(c, t);
+        if (r && r.ruling?.trim()) {
+          // the AI doesn't set awards; let the keyword judge work out a penalty for the same verdict, but only when its verdict agrees
+          const b = await backup.verdict(c, t);
+          return b.verdict === r.verdict && b.award ? { ...r, ruling: `${r.ruling}\n\n${b.ruling.split("\n\n").find((p) => p.startsWith("Award:")) ?? ""}`.trim(), award: b.award } : r;
+        }
+      } catch { /* fall through */ }
+      return backup.verdict(c, t);
+    },
+  };
+}
