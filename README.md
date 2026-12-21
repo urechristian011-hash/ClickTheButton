@@ -310,7 +310,7 @@ Each game has its own looping background song from `public/games/music/` (128 kb
 
 ## Ads (Google AdSense only)
 
-The site loads one script: Google AdSense auto ads for publisher `ca-pub-3730597590116065`, in the `<head>` of `src/app/layout.tsx` (delete that `<script>` tag to turn ads off). Where ads appear is controlled in your AdSense account (Ads → Auto ads), and AdSense needs the site approved there first. Everything below describes the older ad networks, which stay gone:
+The site loads one script: Google AdSense auto ads for publisher `ca-pub-3730597590116065`, in the `<head>` of `src/app/layout.tsx` (delete that `<script>` tag to turn ads off). The authorization line AdSense asks for is in `public/ads.txt` (served at `/ads.txt`). Where ads appear is controlled in your AdSense account (Ads → Auto ads), and AdSense needs the site approved there first. Everything below describes the older ad networks, which stay gone:
 
 All the old ads are gone: the Adsterra banners, the "Support us" sponsor link and the watch-an-ad ×2 boost were removed. The `boost_until` / `boost_pending_at` columns still exist in the schema (harmless, unused) so older databases keep working.
 
