@@ -450,3 +450,7 @@ Approved play testers get a "Message the admins" box in the **Messages** tab (ma
 one done. Stored in the self-healing `admin_inbox` table. Test: `DATABASE_URL=… npm run test:support`.
 
 The Send clicks window no longer steals focus while you type (it used to re-focus itself whenever the page re-rendered).
+
+## Printables ownership proof
+
+`public/.well-known/printables-app.txt` holds the verification line Printables checks (served at `/.well-known/printables-app.txt` as plain text, no redirect, no login; header set in `next.config.ts`). Printables re-checks it every day, so **don't delete it**.
